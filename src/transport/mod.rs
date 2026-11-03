@@ -38,6 +38,10 @@ pub trait Transport {
     fn is_pinned(&self) -> bool {
         false
     }
+
+    fn channel_binding(&self) -> Option<[u8; 32]> {
+        None
+    }
 }
 
 impl<T: ?Sized + Transport> Transport for Box<T> {
@@ -71,6 +75,10 @@ impl<T: ?Sized + Transport> Transport for Box<T> {
 
     fn is_pinned(&self) -> bool {
         (**self).is_pinned()
+    }
+
+    fn channel_binding(&self) -> Option<[u8; 32]> {
+        (**self).channel_binding()
     }
 }
 

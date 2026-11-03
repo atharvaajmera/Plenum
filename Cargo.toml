@@ -15,7 +15,7 @@ rand = "0.8"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-x25519-dalek = { version = "2", features = ["static_secrets"] }
+x25519-dalek = { version = "2", features = ["static_secrets", "zeroize"] }
 clap = { version = "4.5", features = ["derive", "env"] }
 indicatif = "0.17"
 webrtc = "=0.17.1"
@@ -27,6 +27,15 @@ bytes = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 walkdir = "2.5"
+ed25519-dalek = { version = "2.1", features = ["zeroize", "rand_core"] }
+ciborium = "0.2"
+serde_bytes = "0.11"
+argon2 = "0.5"
+aes-gcm = "0.10"
+subtle = "2.5"
+bs58 = "0.5"
+fs4 = "0.8"
+unicode-normalization = "0.1"
 
 [dev-dependencies]
 relay-server = { path = "relay-server" }
@@ -36,3 +45,6 @@ axum = { version = "0.8", features = ["ws"] }
 codegen-units = 4
 lto = "thin"
 strip = "symbols"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Security_Cryptography", "Win32_Security_Credentials", "Win32_Foundation", "Win32_Storage_FileSystem"] }

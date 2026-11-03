@@ -43,6 +43,7 @@ pub struct SecureTransport<T: Transport> {
     recv_direction: &'static str,
     sas: String,
     is_pinned: bool,
+    channel_binding: [u8; 32],
 }
 
 impl<T: Transport> SecureTransport<T> {
@@ -52,6 +53,10 @@ impl<T: Transport> SecureTransport<T> {
 
     pub fn is_pinned(&self) -> bool {
         self.is_pinned
+    }
+
+    pub fn channel_binding(&self) -> [u8; 32] {
+        self.channel_binding
     }
 
     pub fn connect(inner: T, pairing_secret: Option<&str>) -> TransportResult<Self> {
@@ -199,6 +204,10 @@ impl<T: Transport> SecureTransport<T> {
                 DIRECTION_CLIENT_TO_SERVER,
             )
         };
+        let mut channel_binding = [0u8; 32];
+        hkdf.expand(b"PLENUM-LAN-CHANNEL-BINDING-V1\0", &mut channel_binding)
+            .map_err(|_| handshake_error("could not derive lan channel binding"))?;
+
         let sas = compute_sas(transcript);
         Ok(Self {
             inner,
@@ -212,6 +221,7 @@ impl<T: Transport> SecureTransport<T> {
             recv_direction,
             sas,
             is_pinned,
+            channel_binding,
         })
     }
 }
@@ -299,6 +309,9 @@ impl<T: Transport> Transport for SecureTransport<T> {
     }
     fn is_pinned(&self) -> bool {
         self.is_pinned
+    }
+    fn channel_binding(&self) -> Option<[u8; 32]> {
+        Some(self.channel_binding)
     }
 }
 

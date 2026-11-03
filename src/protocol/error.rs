@@ -11,6 +11,7 @@ pub enum ProtocolError {
     TrailingBytes { actual: usize, expected: usize },
     UnknownPacketType(u8),
     InvalidChecksum,
+    Serialization(String),
 }
 
 impl fmt::Display for ProtocolError {
@@ -42,6 +43,7 @@ impl fmt::Display for ProtocolError {
                 write!(f, "unknown packet type: {packet_type:#04x}")
             }
             Self::InvalidChecksum => write!(f, "invalid packet checksum"),
+            Self::Serialization(msg) => write!(f, "protocol serialization error: {msg}"),
         }
     }
 }

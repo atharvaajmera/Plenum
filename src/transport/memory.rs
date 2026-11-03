@@ -32,6 +32,7 @@ pub struct MemoryTransport {
     closed: bool,
     pending: VecDeque<PendingFrame>,
     ready: VecDeque<Vec<u8>>,
+    channel_binding: Option<[u8; 32]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,6 +59,15 @@ impl MemoryTransport {
 
     pub fn is_closed(&self) -> bool {
         self.closed
+    }
+
+    pub fn with_channel_binding(mut self, cb: [u8; 32]) -> Self {
+        self.channel_binding = Some(cb);
+        self
+    }
+
+    pub fn set_channel_binding(&mut self, cb: [u8; 32]) {
+        self.channel_binding = Some(cb);
     }
 
     pub fn buffered_len(&self) -> usize {
@@ -172,5 +182,9 @@ impl Transport for MemoryTransport {
 
     fn is_closed(&self) -> bool {
         self.closed
+    }
+
+    fn channel_binding(&self) -> Option<[u8; 32]> {
+        self.channel_binding
     }
 }
