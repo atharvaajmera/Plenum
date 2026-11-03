@@ -18,9 +18,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # =========================================================================
   # 1. BUILD WINDOWS DESKTOP
-  # =========================================================================
   release-windows:
     name: Desktop (Windows x64)
     runs-on: windows-latest
@@ -59,16 +57,14 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: "./desktop"
-          tagName: ${{ github.ref_name }}
-          releaseName: "Plenum ${{ github.ref_name }}"
-          releaseBody: "Release ${{ github.ref_name }} of Plenum."
+          tagName: ${{ inputs.tag_name || github.ref_name }}
+          releaseName: "Plenum ${{ inputs.tag_name || github.ref_name }}"
+          releaseBody: "Release ${{ inputs.tag_name || github.ref_name }} of Plenum."
           releaseDraft: true
           prerelease: false
           args: --target x86_64-pc-windows-msvc
 
-  # =========================================================================
   # 2. BUILD ANDROID (Flutter + Cargokit)
-  # =========================================================================
   release-android:
     name: Mobile (Android)
     runs-on: ubuntu-latest
@@ -99,26 +95,43 @@ jobs:
           ndk-version: r26d
           link-to-sdk: true
 
-      - name: Configure Keystore
+      - name: Configure Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "Configuring release signing keystore..."
-            echo "$KEYSTORE_BASE64" | base64 --decode > mobile/android/app/upload-keystore.jks
-            cat <<EOF > mobile/android/key.properties
-          storePassword=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyPassword=${{ secrets.ANDROID_KEY_PASSWORD }}
-          keyAlias=${{ secrets.ANDROID_KEY_ALIAS }}
-          storeFile=../app/upload-keystore.jks
-          EOF
-          else
-            echo "No ANDROID_KEYSTORE_BASE64 secret provided; falling back to debug signing."
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not set. Refusing to build a debug-signed release."
+            exit 1
           fi
+          if [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::One or more Android keystore secrets are missing."
+            exit 1
+          fi
+
+          echo "$KEYSTORE_BASE64" | base64 --decode > mobile/android/app/upload-keystore.jks
+          test -s mobile/android/app/upload-keystore.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=../app/upload-keystore.jks\n' \
+            "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > mobile/android/key.properties
+          echo "Release keystore configured."
 
       - name: Install Flutter dependencies
         working-directory: mobile
         run: flutter pub get
+
+      - name: Verify Release Version
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          VERSION=$(sed -n 's/^version:[[:space:]]*//p' mobile/pubspec.yaml | head -1)
+          VERSION_NAME=${VERSION%%+*}
+          if [ "v$VERSION_NAME" != "$RELEASE_TAG" ]; then
+            echo "::error::Release tag $RELEASE_TAG does not match mobile/pubspec.yaml version $VERSION_NAME."
+            exit 1
+          fi
+          echo "Building $VERSION for $RELEASE_TAG."
 
       - name: Build Split APKs
         working-directory: mobile
@@ -140,16 +153,43 @@ jobs:
           cp mobile/build/app/outputs/flutter-apk/app-release.apk staged-android/Plenum-android-universal.apk
           cp mobile/build/app/outputs/bundle/release/app-release.aab staged-android/Plenum-android.aab
 
+      - name: Verify Release Signature
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          if [ -z "$SDK_ROOT" ]; then
+            echo "::error::ANDROID_HOME/ANDROID_SDK_ROOT is not set."
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in the Android SDK."
+            exit 1
+          fi
+
+          for apk in staged-android/*.apk; do
+            echo "Verifying $apk"
+            "$APKSIGNER" verify --print-certs "$apk"
+            if "$APKSIGNER" verify --print-certs "$apk" | grep -q "CN=Android Debug"; then
+              echo "::error::$apk is debug-signed. Refusing to publish it."
+              exit 1
+            fi
+          done
+
+      - name: Generate SHA-256 Checksums
+        run: |
+          cd staged-android
+          sha256sum *.apk *.aab > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Upload Android Artifacts to Release
         uses: softprops/action-gh-release@v2
         with:
           files: staged-android/*
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
           draft: true
 
-  # =========================================================================
   # 3. FINALIZE RELEASE
-  # =========================================================================
   publish-release:
     name: Finalize & Publish Release
     needs: [release-windows, release-android]
@@ -158,5 +198,5 @@ jobs:
       - name: Publish Draft Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ inputs.tag_name || github.ref_name }}
           draft: false

@@ -27,9 +27,9 @@ Downloads
 *.pem
 *.keystore
 *.jks
+*.jks.b64
 *.key
 *.key.pub
 key.properties
-
-
-
+# Agent and IDE skills
+.agent/

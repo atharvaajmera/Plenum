@@ -98,3 +98,10 @@ jobs:
       - name: Build Android Debug APK (verifies Cargokit & NDK compilation)
         working-directory: mobile
         run: flutter build apk --debug
+
+      - name: Upload Test APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: plenum-test-debug-apk
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7

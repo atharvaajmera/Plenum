@@ -60,14 +60,9 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
 
-            <!-- VIEW for content:// URIs -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="content" />
-                <data android:mimeType="*/*" />
-            </intent-filter>
+            <!-- Deliberately no broad ACTION_VIEW content:// */* filter.
+                 It makes Plenum an opener for APKs and can intercept package installs.
+                 File sharing still works through ACTION_SEND/ACTION_SEND_MULTIPLE. -->
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
