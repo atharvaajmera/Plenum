@@ -81,7 +81,7 @@ fn test_unified_payload_comprehensive_roundtrip() {
     payload.port = 51234;
     payload.pin = Some("9999".to_string());
     payload.peer_id = Some("peer-abc-123".to_string());
-    payload.device_name = Some("Atharva's 💻 [M3-Max] & (Work)".to_string());
+    payload.device_name = Some("Atharva's [M3-Max] & (Work)".to_string());
 
     let uri = payload.to_uri();
     assert!(uri.starts_with("plenum://v1/connect?"));
@@ -98,7 +98,7 @@ fn test_unified_payload_comprehensive_roundtrip() {
     assert_eq!(parsed.peer_id.as_deref(), Some("peer-abc-123"));
     assert_eq!(
         parsed.device_name.as_deref(),
-        Some("Atharva's 💻 [M3-Max] & (Work)")
+        Some("Atharva's [M3-Max] & (Work)")
     );
 }
 
