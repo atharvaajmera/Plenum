@@ -2,12 +2,13 @@
 
 pub mod error;
 pub mod memory;
+pub(crate) mod prefetched;
 pub mod secure;
 pub mod tcp;
 
 pub use error::TransportError;
 pub use memory::{MemoryTransport, MemoryTransportConfig};
-pub use secure::{compute_sas, SecureTransport};
+pub use secure::{SecureTransport, compute_sas};
 pub use tcp::TcpTransport;
 
 pub type TransportResult<T> = Result<T, TransportError>;
@@ -36,6 +37,10 @@ pub trait Transport {
     }
 
     fn is_pinned(&self) -> bool {
+        false
+    }
+
+    fn is_pairing_authenticated(&self) -> bool {
         false
     }
 
@@ -77,8 +82,11 @@ impl<T: ?Sized + Transport> Transport for Box<T> {
         (**self).is_pinned()
     }
 
+    fn is_pairing_authenticated(&self) -> bool {
+        (**self).is_pairing_authenticated()
+    }
+
     fn channel_binding(&self) -> Option<[u8; 32]> {
         (**self).channel_binding()
     }
 }
-

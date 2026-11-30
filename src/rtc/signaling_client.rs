@@ -25,7 +25,7 @@ use webrtc::peer_connection::RTCPeerConnection;
 use webrtc::peer_connection::configuration::RTCConfiguration;
 use webrtc::peer_connection::peer_connection_state::RTCPeerConnectionState;
 use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
-use webrtc::stats::StatsReportType;
+use webrtc::stats::{StatsReport, StatsReportType};
 
 use crate::rtc::error::RtcError;
 use crate::signaling::{IceServer, SignalMessage};
@@ -72,6 +72,14 @@ async fn connect_ws_with_fallback(
     let mut last_error = String::new();
 
     for ip in &candidates {
+        if ip.parse::<std::net::IpAddr>().is_err() {
+            let _ = diag_tx.send(format!(
+                "DIAG {role}: skipping invalid fallback IP candidate '{ip}' (not a valid IPv4/IPv6 address)"
+            ));
+            last_error = format!("invalid IP address: {ip}");
+            continue;
+        }
+
         let _ = diag_tx.send(format!(
             "DIAG {role}: relay connect via DNS failed ({direct_error}); retrying via fallback IP {ip}"
         ));
@@ -148,13 +156,6 @@ fn build_api() -> Result<webrtc::api::API, RtcError> {
     registry = register_default_interceptors(registry, &mut media_engine)
         .map_err(|error| RtcError::PeerConnection(error.to_string()))?;
 
-    // IPv4 only. Mobile-carrier IPv6 (observed on Jio) passes the small
-    // packets ICE and DTLS use for connectivity checks and handshakes but
-    // blackholes full-size data packets (path-MTU/filtering). ICE then
-    // nominates that poisoned host<->host IPv6 pair -- it "succeeded" -- and
-    // the transfer stalls at 0% with the relay never consulted. Over IPv4 the
-    // same phones fall back to srflx or the TURN relay, both of which carry
-    // bulk data.
     let mut setting_engine = SettingEngine::default();
     setting_engine.set_network_types(vec![NetworkType::Udp4]);
 
@@ -370,6 +371,46 @@ fn wire_state_logging(
 /// connect, and far faster than the 30-45s transfer stall watchdogs.
 const DEAD_PAIR_CONSECUTIVE_POLLS: u32 = 3;
 
+fn pair_is_relayed(local: Option<CandidateType>, remote: Option<CandidateType>) -> Option<bool> {
+    let local = local.filter(|candidate| *candidate != CandidateType::Unspecified);
+    let remote = remote.filter(|candidate| *candidate != CandidateType::Unspecified);
+    if local == Some(CandidateType::Relay) || remote == Some(CandidateType::Relay) {
+        Some(true)
+    } else if local.is_some() && remote.is_some() {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+fn candidate_type(report: &StatsReport, id: &str) -> Option<CandidateType> {
+    report.reports.values().find_map(|entry| match entry {
+        StatsReportType::LocalCandidate(candidate)
+        | StatsReportType::RemoteCandidate(candidate)
+            if candidate.id == id =>
+        {
+            Some(candidate.candidate_type)
+        }
+        _ => None,
+    })
+}
+
+async fn initial_relay_status(peer_connection: &RTCPeerConnection, force_relay: bool) -> bool {
+    // Classify before handing the open channel to the engine.
+    let report = peer_connection.get_stats().await;
+    report
+        .reports
+        .values()
+        .find_map(|entry| match entry {
+            StatsReportType::CandidatePair(pair) if pair.nominated => pair_is_relayed(
+                candidate_type(&report, &pair.local_candidate_id),
+                candidate_type(&report, &pair.remote_candidate_id),
+            ),
+            _ => None,
+        })
+        .unwrap_or(force_relay)
+}
+
 fn spawn_stats_poller(
     peer_connection: Arc<RTCPeerConnection>,
     diag_tx: std::sync::mpsc::Sender<String>,
@@ -396,18 +437,6 @@ fn spawn_stats_poller(
                 continue;
             };
 
-            let candidate_type = |id: &str| -> Option<CandidateType> {
-                report.reports.values().find_map(|entry| match entry {
-                    StatsReportType::LocalCandidate(candidate) if candidate.id == id => {
-                        Some(candidate.candidate_type)
-                    }
-                    StatsReportType::RemoteCandidate(candidate) if candidate.id == id => {
-                        Some(candidate.candidate_type)
-                    }
-                    _ => None,
-                })
-            };
-
             let describe_candidate = |id: &str| -> String {
                 report
                     .reports
@@ -424,9 +453,12 @@ fn spawn_stats_poller(
                     .unwrap_or_else(|| "unknown".to_string())
             };
 
-            let is_relayed = candidate_type(&pair.local_candidate_id) == Some(CandidateType::Relay)
-                || candidate_type(&pair.remote_candidate_id) == Some(CandidateType::Relay);
-            relayed.store(is_relayed, Ordering::Relaxed);
+            if let Some(is_relayed) = pair_is_relayed(
+                candidate_type(&report, &pair.local_candidate_id),
+                candidate_type(&report, &pair.remote_candidate_id),
+            ) {
+                relayed.store(is_relayed, Ordering::Relaxed);
+            }
 
             // Dead-path verdict: we are pushing bytes into the pair but have
             // never received a single byte back. A healthy pair always shows
@@ -639,7 +671,9 @@ pub async fn run_offerer(
     let data_channel = pending_data_channel
         .ok_or_else(|| RtcError::PeerConnection("data channel was never created".into()))?;
 
-    let relayed = Arc::new(AtomicBool::new(false));
+    let relayed = Arc::new(AtomicBool::new(
+        initial_relay_status(&peer_connection, force_relay).await,
+    ));
     let dead_pair = Arc::new(AtomicBool::new(false));
     spawn_stats_poller(
         Arc::clone(&peer_connection),
@@ -851,7 +885,9 @@ pub async fn run_answerer(
         .clone()
         .ok_or_else(|| RtcError::PeerConnection("data channel was never received".into()))?;
 
-    let relayed = Arc::new(AtomicBool::new(false));
+    let relayed = Arc::new(AtomicBool::new(
+        initial_relay_status(&peer_connection, force_relay).await,
+    ));
     let dead_pair = Arc::new(AtomicBool::new(false));
     spawn_stats_poller(
         Arc::clone(&peer_connection),
@@ -870,4 +906,42 @@ pub async fn run_answerer(
         relayed,
         dead_pair,
     })
+}
+
+#[cfg(test)]
+mod path_reporting_tests {
+    use super::*;
+
+    #[test]
+    fn relay_candidate_on_either_side_means_relay() {
+        assert_eq!(
+            pair_is_relayed(Some(CandidateType::Relay), Some(CandidateType::Host)),
+            Some(true)
+        );
+        assert_eq!(
+            pair_is_relayed(Some(CandidateType::Host), Some(CandidateType::Relay)),
+            Some(true)
+        );
+        assert_eq!(
+            pair_is_relayed(None, Some(CandidateType::Relay)),
+            Some(true)
+        );
+    }
+
+    #[test]
+    fn peer_reflexive_is_not_a_relay_and_missing_stats_are_not_direct_evidence() {
+        assert_eq!(
+            pair_is_relayed(
+                Some(CandidateType::Host),
+                Some(CandidateType::PeerReflexive)
+            ),
+            Some(false)
+        );
+        assert_eq!(pair_is_relayed(Some(CandidateType::Host), None), None);
+        assert_eq!(
+            pair_is_relayed(Some(CandidateType::Host), Some(CandidateType::Unspecified)),
+            None
+        );
+        assert_eq!(pair_is_relayed(None, None), None);
+    }
 }

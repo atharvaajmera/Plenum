@@ -138,6 +138,9 @@ pub struct UnifiedSharePayload {
     pub device_name: Option<String>,
     #[serde(default)]
     pub public_key: Option<String>,
+    /// Fresh 256-bit session credential shared in the QR/link, never discovery.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qr_secret: Option<String>,
 }
 
 fn default_version() -> u8 {
@@ -155,6 +158,7 @@ impl UnifiedSharePayload {
             peer_id: None,
             device_name: None,
             public_key: None,
+            qr_secret: None,
         }
     }
 
@@ -206,6 +210,12 @@ impl UnifiedSharePayload {
                 ));
             }
         }
+        if let Some(token) = &self.qr_secret {
+            query.push_str(&format!(
+                "&q={}",
+                url::form_urlencoded::byte_serialize(token.as_bytes()).collect::<String>()
+            ));
+        }
         format!("plenum://v1/connect?{query}")
     }
 
@@ -231,6 +241,7 @@ impl UnifiedSharePayload {
                 peer_id: None,
                 device_name: None,
                 public_key: None,
+                qr_secret: None,
             };
 
             for (key, val) in url::form_urlencoded::parse(query_str.as_bytes()) {
@@ -278,6 +289,11 @@ impl UnifiedSharePayload {
                         if !k.is_empty() {
                             payload.public_key = Some(k);
                         }
+                    }
+                    "q" | "qr_secret" => {
+                        // Keep even empty values: validation must reject a
+                        // damaged credential rather than silently downgrade.
+                        payload.qr_secret = Some(val.into_owned());
                     }
                     _ => {}
                 }
@@ -461,6 +477,8 @@ pub enum TransferEvent {
         pin: Option<String>,
         #[serde(default)]
         public_key: Option<String>,
+        #[serde(default)]
+        qr_secret: Option<String>,
     },
     VerificationCode(String),
     StateChanged {

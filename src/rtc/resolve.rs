@@ -8,7 +8,12 @@ pub const RELAY_HOST: &str = "relay.plenumonline.me";
 pub const RELAY_FALLBACK_IPS: &[&str] = &["13.232.226.146"];
 
 /// Primary default fallback IP preserved for backwards compatibility.
-pub const RELAY_FALLBACK_IP: &str = "13.232.226.146";
+pub const RELAY_FALLBACK_IP: &str = RELAY_FALLBACK_IPS[0];
+
+/// Checks whether a string represents a valid IPv4 or IPv6 address.
+pub fn is_valid_ip(s: &str) -> bool {
+    s.trim().parse::<std::net::IpAddr>().is_ok()
+}
 
 /// Compile-time/build env override (e.g. `PLENUM_RELAY_FALLBACK_IPS="1.2.3.4,5.6.7.8"`).
 pub const BUILD_RELAY_FALLBACK_IPS: Option<&str> = option_env!("PLENUM_RELAY_FALLBACK_IPS");
@@ -194,6 +199,9 @@ pub fn spawn_remote_config_fetch() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
 
     #[test]
     fn fallback_applies_only_to_official_relay() {
@@ -208,6 +216,8 @@ mod tests {
 
     #[test]
     fn rewrites_stun_and_turn_urls() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        set_custom_fallback_ips(Vec::new());
         assert_eq!(
             rewrite_host_to_fallback_ip("stun:relay.plenumonline.me:3478"),
             format!("stun:{RELAY_FALLBACK_IP}:3478")
@@ -232,6 +242,8 @@ mod tests {
 
     #[test]
     fn rewrites_ice_server_list_preserving_credentials() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        set_custom_fallback_ips(Vec::new());
         let servers = vec![
             IceServer {
                 urls: vec!["stun:relay.plenumonline.me:3478".into()],
@@ -259,6 +271,7 @@ mod tests {
 
     #[test]
     fn custom_fallback_ips_override_defaults() {
+        let _guard = TEST_LOCK.lock().unwrap();
         set_custom_fallback_ips(vec!["198.51.100.1".to_string(), "198.51.100.2".to_string()]);
         let ips = get_fallback_ips();
         assert_eq!(ips, vec!["198.51.100.1", "198.51.100.2"]);
@@ -267,5 +280,36 @@ mod tests {
         set_custom_fallback_ips(Vec::new());
         let default_ips = get_fallback_ips();
         assert_eq!(default_ips, vec![RELAY_FALLBACK_IP]);
+    }
+
+    #[test]
+    fn priority_custom_overrides_env_and_remote() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        set_custom_fallback_ips(Vec::new());
+        set_remote_fallback_ips(vec!["198.51.100.99".to_string()]);
+
+        // Remote is used when no custom or env
+        assert_eq!(get_fallback_ips(), vec!["198.51.100.99"]);
+
+        // Custom overrides remote
+        set_custom_fallback_ips(vec!["198.51.100.1".to_string()]);
+        assert_eq!(get_fallback_ips(), vec!["198.51.100.1"]);
+
+        // Reset
+        set_custom_fallback_ips(Vec::new());
+        set_remote_fallback_ips(Vec::new());
+        assert_eq!(get_fallback_ips(), vec![RELAY_FALLBACK_IP]);
+    }
+
+    #[test]
+    fn validates_ip_strings() {
+        assert!(is_valid_ip("13.232.226.146"));
+        assert!(is_valid_ip("198.51.100.1"));
+        assert!(is_valid_ip("::1"));
+        assert!(is_valid_ip("2001:db8::1"));
+        assert!(!is_valid_ip("not-an-ip"));
+        assert!(!is_valid_ip("999.999.999.999"));
+        assert!(!is_valid_ip(""));
+        assert!(!is_valid_ip("   "));
     }
 }

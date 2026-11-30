@@ -28,6 +28,17 @@ const AAD_CLIENT_TO_SERVER: &[u8] = b"plenum-lan-v2:client-to-server";
 const AAD_SERVER_TO_CLIENT: &[u8] = b"plenum-lan-v2:server-to-client";
 const DIRECTION_CLIENT_TO_SERVER: &str = "client-to-server";
 const DIRECTION_SERVER_TO_CLIENT: &str = "server-to-client";
+const AUTH_NONE: u8 = 0;
+const AUTH_PIN: u8 = 1;
+const AUTH_QR: u8 = 2;
+
+pub(crate) fn is_secure_hello(frame: &[u8]) -> bool {
+    frame.starts_with(MAGIC)
+}
+
+pub(crate) fn is_qr_hello(frame: &[u8]) -> bool {
+    frame.len() == HELLO_LEN && frame[73] == AUTH_QR
+}
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -43,6 +54,7 @@ pub struct SecureTransport<T: Transport> {
     recv_direction: &'static str,
     sas: String,
     is_pinned: bool,
+    pairing_authenticated: bool,
     channel_binding: [u8; 32],
 }
 
@@ -68,6 +80,23 @@ impl<T: Transport> SecureTransport<T> {
         pairing_secret: Option<&str>,
         pinned_server_public: Option<&[u8; 32]>,
     ) -> TransportResult<Self> {
+        Self::connect_with_qr(inner, pairing_secret, pinned_server_public, None)
+    }
+
+    pub fn connect_with_qr(
+        inner: T,
+        pairing_secret: Option<&str>,
+        pinned_server_public: Option<&[u8; 32]>,
+        qr_secret: Option<&str>,
+    ) -> TransportResult<Self> {
+        if let Some(token) = qr_secret {
+            validate_qr_secret(token)?;
+            if pinned_server_public.is_none() {
+                return Err(handshake_error(
+                    "QR authentication requires the receiver public key",
+                ));
+            }
+        }
         let secret = StaticSecret::random_from_rng(OsRng);
         let public = PublicKey::from(&secret);
         let mut client_nonce = [0_u8; 32];
@@ -78,7 +107,11 @@ impl<T: Transport> SecureTransport<T> {
         hello.push(SECURE_PROTOCOL_VERSION);
         hello.extend_from_slice(public.as_bytes());
         hello.extend_from_slice(&client_nonce);
-        hello.push(u8::from(pairing_secret.is_some()));
+        hello.push(if qr_secret.is_some() {
+            AUTH_QR
+        } else {
+            u8::from(pairing_secret.is_some())
+        });
 
         let mut inner = inner;
         inner.send(&hello)?;
@@ -94,16 +127,31 @@ impl<T: Transport> SecureTransport<T> {
         let mut is_pinned = false;
         if let Some(pinned) = pinned_server_public {
             if server_public.as_bytes() != pinned {
-                return Err(handshake_error("receiver public key does not match pinned QR key"));
+                return Err(handshake_error(
+                    "receiver public key does not match pinned QR key",
+                ));
             }
             is_pinned = true;
         }
 
-        let server_requires_pin = server_hello[73] == 1;
+        let auth_mode = server_hello[73];
+        if auth_mode > AUTH_QR
+            || (qr_secret.is_some() && auth_mode != AUTH_QR)
+            || (qr_secret.is_none() && auth_mode == AUTH_QR)
+        {
+            return Err(handshake_error(
+                "QR authentication unavailable or downgraded; update both devices",
+            ));
+        }
+        let server_requires_pin = auth_mode == AUTH_PIN;
         if server_requires_pin && pairing_secret.is_none() {
             return Err(handshake_error("receiver requires a pairing PIN"));
         }
-        let proof_secret = server_requires_pin.then_some(pairing_secret).flatten();
+        let proof_secret = if auth_mode == AUTH_QR {
+            qr_secret
+        } else {
+            server_requires_pin.then_some(pairing_secret).flatten()
+        };
 
         let transcript = transcript(&hello, &server_hello[..HELLO_LEN]);
         verify_proof(
@@ -115,7 +163,14 @@ impl<T: Transport> SecureTransport<T> {
         inner.send(&make_proof(proof_secret, b"client", &transcript)?)?;
 
         let shared = secret.diffie_hellman(&server_public);
-        Self::from_shared(inner, shared.as_bytes(), &transcript, true, is_pinned)
+        Self::from_shared(
+            inner,
+            shared.as_bytes(),
+            &transcript,
+            true,
+            is_pinned,
+            proof_secret.is_some(),
+        )
     }
 
     pub fn accept(inner: T, pairing_secret: Option<&str>) -> TransportResult<Self> {
@@ -127,6 +182,18 @@ impl<T: Transport> SecureTransport<T> {
         pairing_secret: Option<&str>,
         identity_secret: Option<&[u8; 32]>,
     ) -> TransportResult<Self> {
+        Self::accept_with_qr(inner, pairing_secret, identity_secret, None)
+    }
+
+    pub fn accept_with_qr(
+        inner: T,
+        pairing_secret: Option<&str>,
+        identity_secret: Option<&[u8; 32]>,
+        qr_secret: Option<&str>,
+    ) -> TransportResult<Self> {
+        if let Some(token) = qr_secret {
+            validate_qr_secret(token)?;
+        }
         let mut inner = inner;
         let client_hello = recv_handshake(&mut inner)?;
         if client_hello.len() != HELLO_LEN
@@ -135,9 +202,30 @@ impl<T: Transport> SecureTransport<T> {
         {
             return Err(handshake_error("incompatible or malformed secure LAN peer"));
         }
-        if pairing_secret.is_some() && client_hello[73] != 1 {
+        let client_auth = client_hello[73];
+        if client_auth > AUTH_QR {
+            return Err(handshake_error(
+                "unsupported secure LAN authentication mode",
+            ));
+        }
+        let auth_mode = if client_auth == AUTH_QR {
+            if qr_secret.is_none() {
+                return Err(handshake_error("QR authentication unavailable"));
+            }
+            AUTH_QR
+        } else if pairing_secret.is_some() {
+            AUTH_PIN
+        } else {
+            AUTH_NONE
+        };
+        if auth_mode == AUTH_PIN && client_auth != AUTH_PIN {
             return Err(handshake_error("pairing PIN required"));
         }
+        let proof_secret = if auth_mode == AUTH_QR {
+            qr_secret
+        } else {
+            pairing_secret
+        };
 
         let secret = if let Some(bytes) = identity_secret {
             StaticSecret::from(*bytes)
@@ -153,21 +241,28 @@ impl<T: Transport> SecureTransport<T> {
         server_prefix.push(SECURE_PROTOCOL_VERSION);
         server_prefix.extend_from_slice(public.as_bytes());
         server_prefix.extend_from_slice(&server_nonce);
-        server_prefix.push(u8::from(pairing_secret.is_some()));
+        server_prefix.push(auth_mode);
         let transcript = transcript(&client_hello, &server_prefix);
 
         let mut response = server_prefix;
-        response.extend_from_slice(&make_proof(pairing_secret, b"server", &transcript)?);
+        response.extend_from_slice(&make_proof(proof_secret, b"server", &transcript)?);
         inner.send(&response)?;
         let client_proof = recv_handshake(&mut inner)?;
         if client_proof.len() != PROOF_LEN {
             return Err(handshake_error("malformed client handshake proof"));
         }
-        verify_proof(pairing_secret, b"client", &transcript, &client_proof)?;
+        verify_proof(proof_secret, b"client", &transcript, &client_proof)?;
 
         let client_public = public_key(&client_hello[9..41])?;
         let shared = secret.diffie_hellman(&client_public);
-        Self::from_shared(inner, shared.as_bytes(), &transcript, false, false)
+        Self::from_shared(
+            inner,
+            shared.as_bytes(),
+            &transcript,
+            false,
+            false,
+            proof_secret.is_some(),
+        )
     }
 
     fn from_shared(
@@ -176,7 +271,11 @@ impl<T: Transport> SecureTransport<T> {
         transcript: &[u8; 32],
         client: bool,
         is_pinned: bool,
+        pairing_authenticated: bool,
     ) -> TransportResult<Self> {
+        if shared == &[0_u8; 32] {
+            return Err(handshake_error("non-contributory secure key exchange"));
+        }
         let hkdf = Hkdf::<Sha256>::new(Some(transcript), shared);
         let mut client_key = [0_u8; 32];
         let mut server_key = [0_u8; 32];
@@ -221,6 +320,7 @@ impl<T: Transport> SecureTransport<T> {
             recv_direction,
             sas,
             is_pinned,
+            pairing_authenticated,
             channel_binding,
         })
     }
@@ -309,6 +409,9 @@ impl<T: Transport> Transport for SecureTransport<T> {
     }
     fn is_pinned(&self) -> bool {
         self.is_pinned
+    }
+    fn is_pairing_authenticated(&self) -> bool {
+        self.pairing_authenticated
     }
     fn channel_binding(&self) -> Option<[u8; 32]> {
         Some(self.channel_binding)
@@ -418,9 +521,23 @@ fn verify_proof(
     transcript: &[u8; 32],
     proof: &[u8],
 ) -> TransportResult<()> {
-    let expected = make_proof(secret, role, transcript)?;
-    if proof != expected {
+    if let Some(secret) = secret {
+        let mut mac = HmacSha256::new_from_slice(secret.trim().to_ascii_uppercase().as_bytes())
+            .map_err(|_| handshake_error("invalid pairing secret"))?;
+        mac.update(b"plenum-secure-lan-proof-v2");
+        mac.update(role);
+        mac.update(transcript);
+        mac.verify_slice(proof)
+            .map_err(|_| handshake_error("pairing authentication failed"))?;
+    } else if proof != [0_u8; 32] {
         return Err(handshake_error("pairing authentication failed"));
+    }
+    Ok(())
+}
+
+fn validate_qr_secret(token: &str) -> TransportResult<()> {
+    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(handshake_error("invalid QR session token"));
     }
     Ok(())
 }
@@ -460,4 +577,3 @@ pub fn compute_sas(transcript: &[u8; 32]) -> String {
     let num = u32::from_be_bytes(okm) % 1_000_000;
     format!("{:06}", num)
 }
-

@@ -88,7 +88,7 @@ impl plenum::app::EventSink for CliEventSink {
                 _ => self.println(message),
             },
             PlenumEvent::Transfer(event) => match event {
-                TransferEvent::Listening { port, pin, public_key } => {
+                TransferEvent::Listening { port, pin, public_key, .. } => {
                     self.println(format!("Local listener active on port {port}"));
                     if let Some(pin) = pin {
                         self.println(format!("Pairing PIN: {pin}"));
@@ -312,6 +312,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     peer_id: None,
                     device_name: None,
                     public_key: None,
+                    qr_secret: None,
                 }
             } else {
                 UnifiedSharePayload::new(&target)
@@ -362,6 +363,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 peer_id: Some(my_peer_id.clone()),
                 device_name: Some("Plenum CLI".into()),
                 public_key: None,
+                qr_secret: None,
             };
             println!("Connection URI: {}", connect_payload.to_uri());
 

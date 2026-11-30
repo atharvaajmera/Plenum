@@ -41,7 +41,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 
 fn hex_decode(s: &str) -> Option<[u8; 32]> {
     let s = s.trim();
-    if s.len() != 64 {
+    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let mut bytes = [0u8; 32];
@@ -86,6 +86,54 @@ const RTC_MAX_CHUNK_SIZE: usize = 32 * 1024;
 const RELAY_RETRY_DELAY_SEND: Duration = Duration::from_secs(5);
 const RELAY_RETRY_DELAY_RECEIVE: Duration = Duration::from_secs(2);
 
+type QrSecurity<'a> = (&'a [u8; 32], &'a str);
+
+fn receive_rtc_security(
+    mut transport: Box<dyn Transport + Send>,
+    qr_security: QrSecurity<'_>,
+    control: &SessionControl,
+) -> Result<Box<dyn Transport + Send>, AppError> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let first = loop {
+        if control.is_cancelled() {
+            return Err(AppError::Cancelled);
+        }
+        if let Some(frame) = transport.recv()? {
+            break frame;
+        }
+        if Instant::now() >= deadline {
+            return Err(AppError::Transport(TransportError::Io {
+                operation: "QR transport negotiation",
+                kind: std::io::ErrorKind::TimedOut,
+                message: "peer did not begin the transfer handshake".into(),
+            }));
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let secure = crate::transport::secure::is_secure_hello(&first);
+    if secure && !crate::transport::secure::is_qr_hello(&first) {
+        return Err(AppError::Transport(TransportError::Io {
+            operation: "secure handshake",
+            kind: std::io::ErrorKind::InvalidData,
+            message: "WebRTC secure layer requires QR authentication".into(),
+        }));
+    }
+    let prefetched = crate::transport::prefetched::PrefetchedTransport {
+        inner: transport,
+        first: Some(first),
+    };
+    if secure {
+        Ok(Box::new(SecureTransport::accept_with_qr(
+            prefetched,
+            None,
+            Some(qr_security.0),
+            Some(qr_security.1),
+        )?))
+    } else {
+        Ok(Box::new(prefetched))
+    }
+}
+
 #[derive(Debug, Default)]
 pub struct PlenumCore {
     control: SessionControl,
@@ -110,6 +158,7 @@ impl PlenumCore {
         device_name: Option<String>,
         options: &crate::app::types::TransferOptions,
         payload: &PreparedPayload,
+        qr_security: Option<QrSecurity<'_>>,
         sink: &mut S,
     ) -> Result<TransferSummary, AppError> {
         let mut transfer_options = options.clone();
@@ -130,6 +179,7 @@ impl PlenumCore {
             device_name.as_deref(),
             &transfer_options,
             payload,
+            qr_security,
             sink,
             false,
         );
@@ -158,6 +208,7 @@ impl PlenumCore {
             device_name.as_deref(),
             &transfer_options,
             payload,
+            qr_security,
             sink,
             true,
         )
@@ -173,6 +224,7 @@ impl PlenumCore {
         device_name: Option<&str>,
         options: &crate::app::types::TransferOptions,
         payload: &PreparedPayload,
+        qr_security: Option<QrSecurity<'_>>,
         sink: &mut S,
         force_relay: bool,
     ) -> Result<TransferSummary, AppError> {
@@ -186,7 +238,7 @@ impl PlenumCore {
             peer: Some(session_id.to_string()),
         }));
 
-        let mut transport = RtcTransport::connect_as_offerer_cancellable(
+        let transport = RtcTransport::connect_as_offerer_cancellable(
             relay_server_url,
             session_id,
             my_peer_id,
@@ -196,6 +248,16 @@ impl PlenumCore {
             self.control.cancel_flag(),
         )
         .map_err(|error| rtc_connect_error(error, TransferDirection::Send, sink))?;
+        let mut transport: Box<dyn Transport + Send> = if let Some((public_key, token)) = qr_security {
+            Box::new(SecureTransport::connect_with_qr(
+                transport,
+                None,
+                Some(public_key),
+                Some(token),
+            )?)
+        } else {
+            Box::new(transport)
+        };
 
         sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
             direction: TransferDirection::Send,
@@ -228,6 +290,8 @@ impl PlenumCore {
         let file_size = payload.file_size();
         let file_name = payload.file_name().to_string();
 
+        let pinned_key = request.payload.public_key.as_deref().and_then(hex_decode);
+        let qr_security = pinned_key.as_ref().zip(request.payload.qr_secret.as_deref());
         let mut lan_connected_transport: Option<(SecureTransport<TcpTransport>, String)> = None;
 
         // Check for LAN endpoints if available
@@ -238,37 +302,107 @@ impl PlenumCore {
                 peer: None,
             }));
 
-            let pinned_key = request
-                .payload
-                .public_key
-                .as_deref()
-                .and_then(hex_decode);
+            sink.emit(PlenumEvent::Log {
+                level: LogLevel::Info,
+                message: format!(
+                    "DIAG unified send: probing {} LAN endpoint(s), port={}, pin_supplied={}, receiver_key_pinned={}",
+                    request.payload.lan_ips.len(),
+                    request.payload.port,
+                    request.payload.pin.as_ref().is_some_and(|pin| !pin.trim().is_empty()),
+                    pinned_key.is_some(),
+                ),
+            });
 
             for ip in &request.payload.lan_ips {
                 if self.control.is_cancelled() {
                     return Err(AppError::Cancelled);
                 }
                 let addr_str = format!("{}:{}", ip, request.payload.port);
-                if let Ok(socket_addr) = addr_str.parse::<std::net::SocketAddr>() {
-                    // Fast non-blocking connect probe with 600ms timeout
-                    if let Ok(stream) = std::net::TcpStream::connect_timeout(
-                        &socket_addr,
-                        Duration::from_millis(600),
-                    ) {
-                        let _ = stream.set_nonblocking(false);
-                        if let Ok(tcp) = TcpTransport::from_stream(stream) {
-                            if let Ok(sec) = SecureTransport::connect_pinned(
-                                tcp,
-                                request.payload.pin.as_deref().filter(|p| !p.trim().is_empty()),
-                                pinned_key.as_ref(),
-                            ) {
-                                lan_connected_transport = Some((sec, addr_str));
-                                break;
-                            }
-                        }
+                let socket_addr = match addr_str.parse::<std::net::SocketAddr>() {
+                    Ok(address) => address,
+                    Err(error) => {
+                        sink.emit(PlenumEvent::Log {
+                            level: LogLevel::Warn,
+                            message: format!(
+                                "DIAG unified send: invalid LAN endpoint {addr_str}: {error}"
+                            ),
+                        });
+                        continue;
                     }
+                };
+                let probe_started = Instant::now();
+                let stream = match std::net::TcpStream::connect_timeout(
+                    &socket_addr,
+                    Duration::from_millis(600),
+                ) {
+                    Ok(stream) => stream,
+                    Err(error) => {
+                        sink.emit(PlenumEvent::Log {
+                            level: LogLevel::Warn,
+                            message: format!(
+                                "DIAG unified send: LAN TCP connect failed endpoint={addr_str} elapsed_ms={} kind={:?} error={error}",
+                                probe_started.elapsed().as_millis(), error.kind(),
+                            ),
+                        });
+                        continue;
+                    }
+                };
+                let _ = stream.set_nonblocking(false);
+                let tcp = match TcpTransport::from_stream(stream) {
+                    Ok(tcp) => tcp,
+                    Err(error) => {
+                        sink.emit(PlenumEvent::Log {
+                            level: LogLevel::Warn,
+                            message: format!("DIAG unified send: LAN TCP setup failed endpoint={addr_str} error={error}"),
+                        });
+                        continue;
+                    }
+                };
+                match SecureTransport::connect_with_qr(
+                    tcp,
+                    request.payload.pin.as_deref().filter(|p| !p.trim().is_empty()),
+                    pinned_key.as_ref(),
+                    request.payload.qr_secret.as_deref(),
+                ) {
+                    Ok(secure) => {
+                        sink.emit(PlenumEvent::Log {
+                            level: LogLevel::Info,
+                            message: format!(
+                                "DIAG unified send: LAN secure connection established endpoint={addr_str} elapsed_ms={}",
+                                probe_started.elapsed().as_millis(),
+                            ),
+                        });
+                        lan_connected_transport = Some((secure, addr_str));
+                        break;
+                    }
+                Err(error) if matches!(&error, TransportError::Io { operation: "secure handshake", kind: std::io::ErrorKind::InvalidData, .. }) => {
+                        // Don't retry proof failure through a less-verified transport.
+                        return Err(AppError::Transport(error));
+                    }
+                    Err(error) => sink.emit(PlenumEvent::Log {
+                        level: LogLevel::Warn,
+                        message: format!(
+                            "DIAG unified send: LAN secure handshake failed endpoint={addr_str} elapsed_ms={} error={error}",
+                            probe_started.elapsed().as_millis(),
+                        ),
+                    }),
                 }
             }
+            if lan_connected_transport.is_none() {
+                sink.emit(PlenumEvent::Log {
+                    level: LogLevel::Info,
+                    message: "DIAG unified send: no LAN probe succeeded; starting WebRTC"
+                        .to_string(),
+                });
+            }
+        } else {
+            sink.emit(PlenumEvent::Log {
+                level: LogLevel::Info,
+                message: format!(
+                    "DIAG unified send: LAN probe skipped (endpoint_count={} port={}); starting WebRTC",
+                    request.payload.lan_ips.len(), request.payload.port,
+                ),
+            });
         }
 
         // LAN probe success, transfer over LAN.
@@ -286,9 +420,7 @@ impl PlenumCore {
                 peer: Some(peer_addr.clone()),
             }));
 
-            let has_pin = request.payload.pin.as_ref().is_some_and(|p| !p.trim().is_empty());
-            let is_pinned = transport.is_pinned();
-            if !has_pin && !is_pinned && request.options.require_verification {
+            if !transport.is_pairing_authenticated() && request.options.require_verification {
                 if let Some(sas) = transport.sas_code() {
                     sink.emit(PlenumEvent::Transfer(TransferEvent::VerificationCode(sas)));
                 }
@@ -309,7 +441,11 @@ impl PlenumCore {
             match send_result {
                 Ok(summary) => return Ok(summary),
                 Err(AppError::Cancelled) => return Err(AppError::Cancelled),
-                Err(e) if !self.control.is_cancelled() && !request.payload.room_code.is_empty() => {
+                Err(e)
+                    if should_fallback_from_lan(&e)
+                        && !self.control.is_cancelled()
+                        && !request.payload.room_code.is_empty() =>
+                {
                     sink.emit(PlenumEvent::Log {
                         level: LogLevel::Warn,
                         message: format!(
@@ -331,7 +467,7 @@ impl PlenumCore {
                 room_code: request.payload.room_code.clone(),
                 is_relayed: false,
             },
-            description: format!("Internet connection via room {}", request.payload.room_code),
+            description: "WebRTC selected; determining direct or relay connection".to_string(),
         }));
 
         self.send_file_remote(
@@ -343,6 +479,7 @@ impl PlenumCore {
             request.device_name,
             &request.options,
             &payload,
+            qr_security,
             sink,
         )
     }
@@ -358,6 +495,7 @@ impl PlenumCore {
         device_name: Option<String>,
         auto_accept: bool,
         options: &crate::app::types::TransferOptions,
+        qr_security: QrSecurity<'_>,
         sink: &mut S,
     ) -> Result<TransferSummary, AppError> {
         let mut transfer_options = options.clone();
@@ -379,6 +517,7 @@ impl PlenumCore {
             device_name.as_deref(),
             auto_accept,
             &transfer_options,
+            qr_security,
             sink,
             false,
         );
@@ -408,6 +547,7 @@ impl PlenumCore {
             device_name.as_deref(),
             auto_accept,
             &transfer_options,
+            qr_security,
             sink,
             true,
         )
@@ -424,6 +564,7 @@ impl PlenumCore {
         device_name: Option<&str>,
         auto_accept: bool,
         options: &crate::app::types::TransferOptions,
+        qr_security: QrSecurity<'_>,
         sink: &mut S,
         force_relay: bool,
     ) -> Result<TransferSummary, AppError> {
@@ -437,7 +578,7 @@ impl PlenumCore {
             peer: Some(session_id.to_string()),
         }));
 
-        let mut transport = RtcTransport::connect_as_answerer_cancellable(
+        let transport = RtcTransport::connect_as_answerer_cancellable(
             relay_server_url,
             session_id,
             my_peer_id,
@@ -447,6 +588,7 @@ impl PlenumCore {
             control.cancel_flag(),
         )
         .map_err(|error| rtc_connect_error(error, TransferDirection::Receive, sink))?;
+        let mut transport = receive_rtc_security(Box::new(transport), qr_security, &control)?;
 
         sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
             direction: TransferDirection::Receive,
@@ -471,6 +613,7 @@ impl PlenumCore {
         mut request: ReceiveUnifiedRequest,
         sink: &mut S,
     ) -> Result<TransferSummary, AppError> {
+        let startup_started = Instant::now();
         validate_receive_unified_request(&request)?;
         create_dir_all(&request.output_dir)?;
         let control = self.control.clone();
@@ -488,25 +631,9 @@ impl PlenumCore {
         let secret = x25519_dalek::StaticSecret::from(secret_bytes);
         let public = x25519_dalek::PublicKey::from(&secret);
         let public_key_hex = hex_encode(public.as_bytes());
-
-        sink.emit(PlenumEvent::Transfer(TransferEvent::Listening {
-            port: actual_port,
-            pin: Some(pin_code.clone()),
-            public_key: Some(public_key_hex),
-        }));
-
-        sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
-            direction: TransferDirection::Receive,
-            state: ConnectionState::Listening,
-            peer: Some(format!("0.0.0.0:{}", actual_port)),
-        }));
-
-        ensure_turn_server(
-            &mut request.ice_servers,
-            &request.relay_server_url,
-            &request.my_peer_id,
-            sink,
-        );
+        let mut qr_bytes = [0_u8; 32];
+        rand::rngs::OsRng.fill_bytes(&mut qr_bytes);
+        let qr_secret = hex_encode(&qr_bytes);
 
         let lan_cancel = Arc::new(AtomicBool::new(false));
         let rtc_cancel = Arc::new(AtomicBool::new(false));
@@ -514,6 +641,7 @@ impl PlenumCore {
         enum IncomingUnified {
             Local(Box<dyn Transport + Send>, String),
             Internet(Box<dyn Transport + Send>, String),
+            Event(PlenumEvent),
         }
 
         let (tx, rx) = std::sync::mpsc::channel();
@@ -525,6 +653,7 @@ impl PlenumCore {
         let require_pin = request.require_pin;
         let expected_pin = pin_code.clone();
         let identity_secret = secret_bytes;
+        let lan_qr_secret = qr_secret.clone();
 
         let lan_thread = thread::spawn(move || {
             while !lan_cancel_clone.load(Ordering::Relaxed) && !control_cancel_lan.load(Ordering::Relaxed) {
@@ -533,10 +662,11 @@ impl PlenumCore {
                         let _ = stream.set_nonblocking(false);
                         let peer_str = addr.to_string();
                         if let Ok(tcp) = TcpTransport::from_stream(stream) {
-                            if let Ok(sec) = SecureTransport::accept_with_secret(
+                            if let Ok(sec) = SecureTransport::accept_with_qr(
                                 tcp,
                                 require_pin.then_some(expected_pin.as_str()),
                                 Some(&identity_secret),
+                                Some(&lan_qr_secret),
                             ) {
                                 let _ = tx_lan.send(IncomingUnified::Local(Box::new(sec), peer_str));
                                 break;
@@ -551,6 +681,25 @@ impl PlenumCore {
             }
         });
 
+        sink.emit(PlenumEvent::Transfer(TransferEvent::Listening {
+            port: actual_port,
+            pin: Some(pin_code.clone()),
+            public_key: Some(public_key_hex),
+            qr_secret: Some(qr_secret.clone()),
+        }));
+        sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
+            direction: TransferDirection::Receive,
+            state: ConnectionState::Listening,
+            peer: Some(format!("0.0.0.0:{}", actual_port)),
+        }));
+        sink.emit(PlenumEvent::Log {
+            level: LogLevel::Info,
+            message: format!(
+                "DIAG unified receive: local QR ready elapsed_ms={}; internet setup runs independently",
+                startup_started.elapsed().as_millis(),
+            ),
+        });
+
         // Spawn WebRTC answerer
         let tx_rtc = tx;
         let rtc_cancel_clone = rtc_cancel.clone();
@@ -558,7 +707,7 @@ impl PlenumCore {
         let relay_url = request.relay_server_url.clone();
         let session_id = request.session_id.clone();
         let my_peer_id = request.my_peer_id.clone();
-        let ice_servers = request.ice_servers.clone();
+        let mut ice_servers = request.ice_servers.clone();
         let connect_timeout = Duration::from_secs(request.connect_timeout_secs);
 
         let rtc_thread = thread::spawn(move || {
@@ -574,21 +723,39 @@ impl PlenumCore {
                 cc.store(true, Ordering::Relaxed);
             });
 
-            let outcome = RtcTransport::connect_as_answerer_cancellable(
+            // Fetch TURN only in the internet worker. Its cancellation covers
+            // credential lookup as well as signaling, so a fast LAN connection
+            // (or page teardown) never joins an outstanding network timeout.
+            ensure_turn_server_cancellable(
+                &mut ice_servers,
                 &relay_url,
-                &session_id,
                 &my_peer_id,
-                ice_servers,
-                connect_timeout,
-                false,
-                combined_cancel.clone(),
+                Some(combined_cancel.clone()),
+                &mut |event| {
+                    let _ = tx_rtc.send(IncomingUnified::Event(event));
+                },
             );
+            let outcome = if combined_cancel.load(Ordering::Relaxed) {
+                None
+            } else {
+                RtcTransport::connect_as_answerer_cancellable(
+                    &relay_url,
+                    &session_id,
+                    &my_peer_id,
+                    ice_servers.clone(),
+                    connect_timeout,
+                    false,
+                    combined_cancel.clone(),
+                )
+                .ok()
+            };
             combined_cancel.store(true, Ordering::Relaxed);
             let _ = watcher.join();
 
-            if let Ok(transport) = outcome {
+            if let Some(transport) = outcome {
                 let _ = tx_rtc.send(IncomingUnified::Internet(Box::new(transport), session_id));
             }
+            ice_servers
         });
 
         // Main thread waits for whichever transport connects first
@@ -605,6 +772,7 @@ impl PlenumCore {
             }
 
             match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(IncomingUnified::Event(event)) => sink.emit(event),
                 Ok(conn) => break conn,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
@@ -612,6 +780,14 @@ impl PlenumCore {
                     rtc_cancel.store(true, Ordering::Relaxed);
                     let _ = lan_thread.join();
                     let _ = rtc_thread.join();
+                    // Listener shutdown can drop the last sender while this
+                    // thread is waiting. Cancellation still wins that race.
+                    if control.is_cancelled() {
+                        sink.emit(PlenumEvent::Transfer(TransferEvent::Cancelled {
+                            direction: TransferDirection::Receive,
+                        }));
+                        return Err(AppError::Cancelled);
+                    }
                     return Err(AppError::Io(std::io::Error::new(
                         std::io::ErrorKind::ConnectionAborted,
                         "All connection listeners terminated without connection",
@@ -624,7 +800,11 @@ impl PlenumCore {
         lan_cancel.store(true, Ordering::Relaxed);
         rtc_cancel.store(true, Ordering::Relaxed);
         let _ = lan_thread.join();
-        let _ = rtc_thread.join();
+        if let Ok(ice_servers) = rtc_thread.join() {
+            // Reuse credentials already obtained if an established LAN path
+            // later needs the authenticated WebRTC fallback.
+            request.ice_servers = ice_servers;
+        }
 
         match incoming {
             IncomingUnified::Local(mut transport, peer) => {
@@ -638,8 +818,7 @@ impl PlenumCore {
                     state: ConnectionState::Connected,
                     peer: Some(peer.clone()),
                 }));
-                let has_pin = request.require_pin;
-                if !has_pin && request.options.require_verification {
+                if !transport.is_pairing_authenticated() && request.options.require_verification {
                     if let Some(sas) = transport.sas_code() {
                         sink.emit(PlenumEvent::Transfer(TransferEvent::VerificationCode(sas)));
                     }
@@ -658,7 +837,7 @@ impl PlenumCore {
                 match res {
                     Ok(summary) => Ok(summary),
                     Err(AppError::Cancelled) => Err(AppError::Cancelled),
-                    Err(e) if !control.is_cancelled() => {
+                    Err(e) if should_fallback_from_lan(&e) && !control.is_cancelled() => {
                         sink.emit(PlenumEvent::Log {
                             level: LogLevel::Warn,
                             message: format!(
@@ -672,7 +851,7 @@ impl PlenumCore {
                                 room_code: request.session_id.clone(),
                                 is_relayed: false,
                             },
-                            description: format!("Failing over to Internet via room {}", request.session_id),
+                            description: "Reconnecting over WebRTC; determining direct or relay connection".to_string(),
                         }));
                         self.receive_file_remote(
                             request.output_dir,
@@ -682,15 +861,19 @@ impl PlenumCore {
                             request.ice_servers,
                             request.connect_timeout_secs,
                             request.device_name,
-                            true,
+                            request.auto_accept,
                             &request.options,
+                            (&secret_bytes, &qr_secret),
                             sink,
                         )
                     }
                     Err(e) => Err(e),
                 }
             }
-            IncomingUnified::Internet(mut transport, room) => {
+            IncomingUnified::Event(_) => unreachable!("worker events are handled while waiting"),
+            IncomingUnified::Internet(transport, room) => {
+                let mut transport =
+                    receive_rtc_security(transport, (&secret_bytes, &qr_secret), &control)?;
                 let relayed = transport.is_relayed().unwrap_or(false);
                 sink.emit(PlenumEvent::Transfer(TransferEvent::PathSelected {
                     direction: TransferDirection::Receive,
@@ -698,7 +881,7 @@ impl PlenumCore {
                         room_code: room.clone(),
                         is_relayed: relayed,
                     },
-                    description: format!("Internet connection via room {}", room),
+                    description: format!("WebRTC connection ({})", if relayed { "relay" } else { "direct" }),
                 }));
                 sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
                     direction: TransferDirection::Receive,
@@ -859,6 +1042,21 @@ fn validate_send_unified_request(request: &SendUnifiedRequest) -> Result<(), App
         request.connect_timeout_secs,
     )?;
     validate_transfer_options(&request.options)?;
+    if request.payload.public_key.as_deref().is_some_and(|pk| hex_decode(pk).is_none()) {
+        return Err(AppError::InvalidRequest(
+            "Invalid receiver public key in QR payload".into(),
+        ));
+    }
+    if let Some(token) = &request.payload.qr_secret {
+        if token.len() != 64
+            || !token.bytes().all(|b| b.is_ascii_hexdigit())
+            || request.payload.public_key.is_none()
+        {
+            return Err(AppError::InvalidRequest(
+                "QR authentication requires a valid session token and receiver public key".into(),
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -1982,8 +2180,10 @@ fn run_receive_transfer<T: Transport, S: EventSink>(
                 }));
                 let requires_manual_verify = options.require_verification
                     && transport.sas_code().is_some()
-                    && !transport.is_pinned();
-                let should_prompt = !auto_accept || requires_manual_verify;
+                    && !transport.is_pairing_authenticated();
+                let should_prompt = !auto_accept
+                    || requires_manual_verify
+                    || control.decision() == AcceptDecision::Declined;
                 if should_prompt {
                     let deadline = Instant::now() + APPROVAL_TIMEOUT;
                     loop {
@@ -2345,7 +2545,22 @@ fn wait_for_accept<T: Transport, S: EventSink>(
     sink: &mut S,
     direction: TransferDirection,
 ) -> Result<(u32, u64, Option<String>, bool), AppError> {
-    let deadline = Instant::now() + ACCEPT_WAIT_TIMEOUT;
+    wait_for_accept_until(
+        transport,
+        control,
+        sink,
+        direction,
+        Instant::now() + ACCEPT_WAIT_TIMEOUT,
+    )
+}
+
+fn wait_for_accept_until<T: Transport, S: EventSink>(
+    transport: &mut T,
+    control: &SessionControl,
+    sink: &mut S,
+    direction: TransferDirection,
+    deadline: Instant,
+) -> Result<(u32, u64, Option<String>, bool), AppError> {
     let mut resume_bytes = 0u64;
     let mut receiver_streams = false;
     loop {
@@ -2362,7 +2577,17 @@ fn wait_for_accept<T: Transport, S: EventSink>(
             return Err(AppError::Cancelled);
         }
         if Instant::now() >= deadline {
-            return Err(AppError::Stalled(format!(
+            let _ = transport.send(&encode_packet(&Packet::new(
+                PacketType::Close,
+                0,
+                CLOSE_REASON_DECLINED.as_bytes().to_vec(),
+            ))?);
+            let _ = transport.close();
+            sink.emit(PlenumEvent::Transfer(TransferEvent::Declined {
+                direction,
+                reason: "approval_timeout".to_string(),
+            }));
+            return Err(AppError::Rejected(format!(
                 "receiver did not answer the transfer offer within {}s",
                 ACCEPT_WAIT_TIMEOUT.as_secs()
             )));
@@ -2429,6 +2654,40 @@ fn has_turn_server(ice_servers: &[IceServer]) -> bool {
     })
 }
 
+/// Changing transport cannot repair a refusal, authentication/protocol failure,
+/// or local file error. Only a lost/stalled network path may be retried.
+fn should_fallback_from_lan(error: &AppError) -> bool {
+    let transport_error = match error {
+        AppError::Transport(error) | AppError::Flow(crate::flow::FlowError::Transport(error)) => {
+            error
+        }
+        AppError::Stalled(_) => return true,
+        _ => return false,
+    };
+    match transport_error {
+        TransportError::Closed
+        | TransportError::CleanEof { .. }
+        | TransportError::ConnectionReset { .. }
+        | TransportError::BrokenPipe { .. }
+        | TransportError::WriteTimedOut { .. }
+        | TransportError::DeadPath => true,
+        TransportError::Io { kind, .. } => matches!(
+            kind,
+            std::io::ErrorKind::ConnectionAborted
+                | std::io::ErrorKind::ConnectionRefused
+                | std::io::ErrorKind::ConnectionReset
+                | std::io::ErrorKind::NotConnected
+                | std::io::ErrorKind::BrokenPipe
+                | std::io::ErrorKind::UnexpectedEof
+                | std::io::ErrorKind::TimedOut
+                | std::io::ErrorKind::NetworkDown
+                | std::io::ErrorKind::NetworkUnreachable
+                | std::io::ErrorKind::HostUnreachable
+        ),
+        TransportError::BufferFull { .. } | TransportError::FrameTooLarge { .. } => false,
+    }
+}
+
 fn should_retry_via_relay(error: &AppError, ice_servers: &[IceServer]) -> bool {
     let retryable = matches!(
         error,
@@ -2449,10 +2708,31 @@ fn ensure_turn_server<S: EventSink>(
     my_peer_id: &str,
     sink: &mut S,
 ) {
+    ensure_turn_server_cancellable(ice_servers, relay_server_url, my_peer_id, None, sink);
+}
+
+fn ensure_turn_server_cancellable<S: EventSink>(
+    ice_servers: &mut Vec<IceServer>,
+    relay_server_url: &str,
+    my_peer_id: &str,
+    cancel: Option<Arc<AtomicBool>>,
+    sink: &mut S,
+) {
     if has_turn_server(ice_servers) {
         return;
     }
-    match crate::rtc::turn::fetch_turn_credentials_blocking(relay_server_url, my_peer_id) {
+    let server = match &cancel {
+        Some(cancel) => crate::rtc::turn::fetch_turn_credentials_blocking_cancellable(
+            relay_server_url,
+            my_peer_id,
+            cancel.clone(),
+        ),
+        None => crate::rtc::turn::fetch_turn_credentials_blocking(relay_server_url, my_peer_id),
+    };
+    if cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+        return;
+    }
+    match server {
         Some(server) => {
             sink.emit(PlenumEvent::Log {
                 level: LogLevel::Info,
@@ -2786,6 +3066,81 @@ mod tests {
             parse_accept_payload("MacBook Pro".as_bytes()),
             Some("MacBook Pro".to_string())
         );
+    }
+
+    #[test]
+    fn approval_timeout_is_terminal_not_a_network_stall() {
+        let mut transport = MemoryTransport::new(MemoryTransportConfig::default());
+        let mut events = Vec::new();
+        let result = wait_for_accept_until(
+            &mut transport,
+            &SessionControl::new(),
+            &mut |event| events.push(event),
+            TransferDirection::Send,
+            Instant::now(),
+        );
+        let error = result.expect_err("approval deadline must expire");
+        assert!(matches!(error, AppError::Rejected(_)));
+        assert!(!should_fallback_from_lan(&error));
+        assert!(transport.is_closed());
+        assert!(
+            matches!(events.as_slice(), [PlenumEvent::Transfer(TransferEvent::Declined {
+            direction: TransferDirection::Send,
+            reason,
+        })] if reason == "approval_timeout")
+        );
+    }
+
+    #[test]
+    fn lan_fallback_only_for_network_path_failures() {
+        let reset = TransportError::ConnectionReset { operation: "read" };
+        assert!(should_fallback_from_lan(&AppError::Transport(
+            reset.clone()
+        )));
+        assert!(should_fallback_from_lan(&AppError::Flow(
+            crate::flow::FlowError::Transport(reset),
+        )));
+        assert!(should_fallback_from_lan(&AppError::Stalled(
+            "no packets".into()
+        )));
+        assert!(should_fallback_from_lan(&AppError::Transport(
+            TransportError::Io {
+                operation: "read",
+                kind: std::io::ErrorKind::ConnectionAborted,
+                message: "network disconnected".into(),
+            }
+        )));
+
+        for message in [
+            "declined",
+            "approval timed out",
+            "pin_rejected",
+            "peer cancelled",
+        ] {
+            assert!(!should_fallback_from_lan(&AppError::Rejected(
+                message.into()
+            )));
+        }
+        assert!(!should_fallback_from_lan(&AppError::Cancelled));
+        assert!(!should_fallback_from_lan(&AppError::InvalidRequest(
+            "bad packet".into()
+        )));
+        assert!(!should_fallback_from_lan(&AppError::Io(
+            std::io::Error::from(std::io::ErrorKind::PermissionDenied)
+        )));
+        assert!(!should_fallback_from_lan(&AppError::Transport(
+            TransportError::Io {
+                operation: "secure frame",
+                kind: std::io::ErrorKind::InvalidData,
+                message: "failed to authenticate encrypted frame".into(),
+            }
+        )));
+        assert!(!should_fallback_from_lan(&AppError::Transport(
+            TransportError::FrameTooLarge {
+                len: 1024,
+                max: 512,
+            }
+        )));
     }
 
     #[test]

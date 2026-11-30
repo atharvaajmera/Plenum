@@ -1,5 +1,7 @@
 //! Shared TURN credential fetch against the relay's `/turn-credentials`
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use crate::rtc::resolve::{RELAY_HOST, fallback_applies, get_fallback_ips};
@@ -49,7 +51,7 @@ async fn fetch_with_client(client: reqwest::Client, url: reqwest::Url) -> Option
 pub async fn fetch_turn_credentials(relay_server_url: &str, peer_id: &str) -> Option<IceServer> {
     let url = turn_credentials_url(relay_server_url, peer_id)?;
 
-    if let Ok(client) = reqwest::Client::builder().timeout(FETCH_TIMEOUT).build() {
+    if let Ok(client) = reqwest::Client::builder().no_proxy().timeout(FETCH_TIMEOUT).build() {
         if let Some(server) = fetch_with_client(client, url.clone()).await {
             return Some(server);
         }
@@ -66,7 +68,12 @@ pub async fn fetch_turn_credentials(relay_server_url: &str, peer_id: &str) -> Op
                 .resolve(RELAY_HOST, SocketAddr::new(ip, 443))
                 .build()
             {
-                if let Some(server) = fetch_with_client(client, url.clone()).await {
+                if let Some(mut server) = fetch_with_client(client, url.clone()).await {
+                    server.urls = server
+                        .urls
+                        .into_iter()
+                        .map(|u| crate::rtc::resolve::rewrite_host_to_target_ip(&u, &ip_str))
+                        .collect();
                     return Some(server);
                 }
             }
@@ -76,6 +83,21 @@ pub async fn fetch_turn_credentials(relay_server_url: &str, peer_id: &str) -> Op
 }
 
 pub fn fetch_turn_credentials_blocking(relay_server_url: &str, peer_id: &str) -> Option<IceServer> {
+    fetch_turn_credentials_blocking_cancellable(
+        relay_server_url,
+        peer_id,
+        Arc::new(AtomicBool::new(false)),
+    )
+}
+
+pub fn fetch_turn_credentials_blocking_cancellable(
+    relay_server_url: &str,
+    peer_id: &str,
+    cancel: Arc<AtomicBool>,
+) -> Option<IceServer> {
+    if cancel.load(Ordering::Relaxed) {
+        return None;
+    }
     let relay_server_url = relay_server_url.to_string();
     let peer_id = peer_id.to_string();
     std::thread::spawn(move || {
@@ -83,7 +105,17 @@ pub fn fetch_turn_credentials_blocking(relay_server_url: &str, peer_id: &str) ->
             .enable_all()
             .build()
             .ok()?;
-        runtime.block_on(fetch_turn_credentials(&relay_server_url, &peer_id))
+        runtime.block_on(async {
+            tokio::select! {
+                biased;
+                _ = async {
+                    while !cancel.load(Ordering::Relaxed) {
+                        tokio::time::sleep(Duration::from_millis(25)).await;
+                    }
+                } => None,
+                server = fetch_turn_credentials(&relay_server_url, &peer_id) => server,
+            }
+        })
     })
     .join()
     .ok()
@@ -116,5 +148,58 @@ mod tests {
     fn empty_relay_url_yields_none() {
         assert!(turn_credentials_url("", "p").is_none());
         assert!(turn_credentials_url("   ", "p").is_none());
+    }
+
+    #[test]
+    fn cancelled_lookup_does_not_start_network_work() {
+        assert!(
+            fetch_turn_credentials_blocking_cancellable(
+                "ws://127.0.0.1:1/ws",
+                "cancelled-peer",
+                Arc::new(AtomicBool::new(true)),
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn cancellable_lookup_still_returns_turn_credentials() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        use std::time::Instant;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("ws://{}/ws", listener.local_addr().unwrap());
+        listener.set_nonblocking(true).unwrap();
+        let server = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                if let Ok((mut stream, _)) = listener.accept() {
+                    stream.set_nonblocking(false).unwrap();
+                    stream
+                        .set_read_timeout(Some(Duration::from_secs(1)))
+                        .unwrap();
+                    let _ = stream.read(&mut [0; 4096]).unwrap();
+                    let body = r#"{"username":"test-user","credential":"test-only","urls":["turn:127.0.0.1:3478"]}"#;
+                    write!(stream,
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(), body,
+                    ).unwrap();
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            panic!("TURN request never arrived");
+        });
+        let fetched = fetch_turn_credentials_blocking_cancellable(
+            &url,
+            "test-peer",
+            Arc::new(AtomicBool::new(false)),
+        );
+        server.join().unwrap();
+        let fetched = fetched.expect("successful TURN lookup");
+        assert_eq!(fetched.urls, ["turn:127.0.0.1:3478"]);
+        assert_eq!(fetched.username.as_deref(), Some("test-user"));
+        assert_eq!(fetched.credential.as_deref(), Some("test-only"));
     }
 }
