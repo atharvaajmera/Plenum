@@ -21,11 +21,17 @@ export function encodeUnifiedQr(payload: UnifiedSharePayload): string {
   if (payload.device_name && payload.device_name.trim()) {
     params.set("n", payload.device_name.trim());
   }
+  if (payload.public_key && payload.public_key.trim()) {
+    params.set("pk", payload.public_key.trim());
+  }
+  if (payload.qr_secret !== undefined) {
+    params.set("q", payload.qr_secret);
+  }
   return `plenum://v1/connect?${params.toString()}`;
 }
 
 export interface ParsedQrPayload {
-  type: "room" | "pin" | "unified" | "raw";
+  type: "unified" | "room" | "raw";
   code: string;
   payload?: UnifiedSharePayload;
 }
@@ -49,6 +55,8 @@ export function parseQrPayload(raw: string): ParsedQrPayload | null {
       const pin = (params.get("pin") || "").trim() || undefined;
       const peer_id = (params.get("id") || params.get("peer") || "").trim() || undefined;
       const device_name = (params.get("n") || params.get("name") || "").trim() || undefined;
+      const public_key = (params.get("pk") || params.get("pub") || params.get("key") || params.get("public_key") || "").trim() || undefined;
+      const qr_secret = params.has("q") ? params.get("q")! : params.get("qr_secret") ?? undefined;
       const version = parseInt(params.get("v") || "1", 10) || 1;
 
       if (room) {
@@ -63,6 +71,8 @@ export function parseQrPayload(raw: string): ParsedQrPayload | null {
             pin,
             peer_id,
             device_name,
+            public_key,
+            qr_secret,
           },
         };
       }
@@ -89,9 +99,6 @@ export function parseQrPayload(raw: string): ParsedQrPayload | null {
         },
       };
     }
-    if (type === "pin") {
-      return { type: "pin", code };
-    }
     return null;
   }
 
@@ -112,4 +119,3 @@ export function parseQrPayload(raw: string): ParsedQrPayload | null {
 
   return { type: "raw", code: trimmed };
 }
-

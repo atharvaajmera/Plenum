@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Send, Wifi, Settings } from "lucide-react";
+import { Send, Download, Settings, History } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { useSettings } from "../context/SettingsContext";
 
@@ -45,14 +45,20 @@ const HomePage: React.FC = () => {
             <span>Send</span>
           </button>
           <button className="big-nav-btn" onClick={() => navigate("/receive")}>
-            <Wifi size={24} />
+            <Download size={24} />
             <span>Receive</span>
           </button>
         </div>
-        <button className="big-nav-btn" style={{ margin: "0 auto", width: "100%" }} onClick={() => navigate("/settings")}>
-          <Settings size={24} />
-          <span>Settings</span>
-        </button>
+        <div className="nav-buttons-row">
+          <button className="big-nav-btn" onClick={() => navigate("/history")}>
+            <History size={24} />
+            <span>History</span>
+          </button>
+          <button className="big-nav-btn" onClick={() => navigate("/settings")}>
+            <Settings size={24} />
+            <span>Settings</span>
+          </button>
+        </div>
       </div>
     </div>
   );

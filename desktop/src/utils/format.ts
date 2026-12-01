@@ -28,12 +28,25 @@ export function formatDuration(ms: number): string {
 export function formatTransferMode(mode: unknown): string | null {
   switch (mode) {
     case "Lan":
-      return "LAN";
+      return "LAN (TCP)";
     case "Direct":
-      return "Direct";
+      return "WebRTC (direct)";
     case "Relay":
-      return "Relay";
+      return "WebRTC (relay)";
     default:
       return null;
   }
+}
+
+export function formatSelectedPath(path: unknown): string | null {
+  if (!path || typeof path !== "object") return null;
+  if ("Local" in path) return formatTransferMode("Lan");
+  if ("Internet" in path) {
+    const rtc = path.Internet;
+    if (rtc && typeof rtc === "object" && "is_relayed" in rtc && rtc.is_relayed === true) {
+      return formatTransferMode("Relay");
+    }
+    return "WebRTC (connecting)";
+  }
+  return null;
 }

@@ -1,14 +1,32 @@
 import React, { useState, useEffect } from "react";
-import { Wifi, Globe, Route, Lock, Gauge, Folder } from "lucide-react";
+import { Wifi, Globe, Lock, ExternalLink, Mail, CodeXml } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
-const InfoRow: React.FC<{ icon: React.ReactNode; title: string; subtitle: string }> = ({ icon, title, subtitle }) => (
-  <div className="settings-row" style={{ justifyContent: "flex-start", gap: "12px" }}>
-    <div style={{ color: "var(--accent-primary)", flexShrink: 0, marginTop: "2px" }}>{icon}</div>
-    <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-      <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{title}</span>
-      <span style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.4 }}>{subtitle}</span>
+const InfoRow: React.FC<{ icon: React.ReactNode; title: string; subtitle: string; onClick?: () => void; isLink?: boolean }> = ({
+  icon,
+  title,
+  subtitle,
+  onClick,
+  isLink,
+}) => (
+  <div
+    className="settings-row"
+    style={{
+      justifyContent: "space-between",
+      alignItems: "center",
+      cursor: onClick ? "pointer" : "default",
+    }}
+    onClick={onClick}
+  >
+    <div style={{ display: "flex", gap: "12px", alignItems: "flex-start" }}>
+      <div style={{ color: "var(--accent-primary)", flexShrink: 0, marginTop: "2px" }}>{icon}</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
+        <span style={{ color: "var(--text-primary)", fontWeight: 500 }}>{title}</span>
+        <span style={{ fontSize: "12px", color: "var(--text-secondary)", lineHeight: 1.4 }}>{subtitle}</span>
+      </div>
     </div>
+    {isLink && <ExternalLink size={16} color="var(--text-secondary)" style={{ flexShrink: 0 }} />}
   </div>
 );
 
@@ -19,6 +37,10 @@ const AboutPage: React.FC = () => {
     getVersion().then(setVersion).catch(console.error);
   }, []);
 
+  const handleLaunch = (url: string) => {
+    openUrl(url).catch((err) => console.error("Could not open external URL", err));
+  };
+
   return (
     <div className="settings-container">
       <h1 className="settings-title">About</h1>
@@ -27,32 +49,57 @@ const AboutPage: React.FC = () => {
         <div className="settings-row" style={{ flexDirection: "column", alignItems: "flex-start", gap: "4px" }}>
           <span style={{ color: "var(--text-primary)", fontWeight: 700, fontSize: "18px" }}>Plenum</span>
           <span style={{ fontSize: "13px", color: "var(--text-secondary)" }}>
-            Peer-to-peer file transfer. No account required.
+            High-performance, private peer-to-peer file transfer. No accounts required.
           </span>
         </div>
         <div className="settings-row">
           <span className="settings-label">Version</span>
-          <span style={{ fontSize: "13px", color: "var(--text-secondary)" }}>{version}</span>
+          <span style={{ fontSize: "13px", color: "var(--text-secondary)" }}>v{version}</span>
         </div>
+      </div>
+
+      <h3 className="settings-section-title">Support &amp; Community</h3>
+      <div className="settings-card">
+        <InfoRow
+          icon={<Mail size={20} />}
+          title="Email Support"
+          subtitle="Reach out directly at support@plenumonline.me"
+          onClick={() => handleLaunch("mailto:support@plenumonline.me?subject=Plenum%20Desktop%20Support")}
+          isLink
+        />
+        <InfoRow
+          icon={<CodeXml size={20} />}
+          title="Source Code"
+          subtitle="github.com/atharvaajmera/Plenum"
+          onClick={() => handleLaunch("https://github.com/atharvaajmera/Plenum")}
+          isLink
+        />
+        <InfoRow
+          icon={<Globe size={20} />}
+          title="Official Website"
+          subtitle="plenumonline.me"
+          onClick={() => handleLaunch("https://plenumonline.me")}
+          isLink
+        />
       </div>
 
       <h3 className="settings-section-title">How it works</h3>
       <div className="settings-card">
-        <InfoRow icon={<Wifi size={20} />} title="Local Network" subtitle="Send to nearby devices on the same Wi-Fi. Fastest option." />
-        <InfoRow icon={<Globe size={20} />} title="Internet" subtitle="Share a room code to send across different networks." />
-      </div>
-
-      <h3 className="settings-section-title">Internet transfers</h3>
-      <div className="settings-card">
-        <InfoRow icon={<Route size={20} />} title="If a direct link isn't possible" subtitle="On a VPN, mobile data, or a strict network, Plenum routes through a secure relay so the transfer still works." />
-        <InfoRow icon={<Lock size={20} />} title="Your files stay private" subtitle="Transfers are encrypted end to end. The relay can't open or read your files." />
-        <InfoRow icon={<Gauge size={20} />} title="Slower on relay" subtitle="Relay mode is slower and less ideal for very large files. Use Local Network on the same Wi-Fi when you can." />
-      </div>
-
-      <h3 className="settings-section-title">Files & privacy</h3>
-      <div className="settings-card">
-        <InfoRow icon={<Folder size={20} />} title="Save location" subtitle="Received files go to Downloads on this device." />
-        <InfoRow icon={<Lock size={20} />} title="Privacy" subtitle="No account needed. Optional PIN for local receives." />
+        <InfoRow
+          icon={<Wifi size={20} />}
+          title="Unified Smart Routing"
+          subtitle="Use a single room code or QR. Plenum automatically picks the fastest route: direct local Wi-Fi or secure internet P2P/relay as fallback."
+        />
+        <InfoRow
+          icon={<Globe size={20} />}
+          title="Any Device, Any Network"
+          subtitle="Works across phones, tablets, and computers on the same network or across the globe without any manual configuration."
+        />
+        <InfoRow
+          icon={<Lock size={20} />}
+          title="End-to-End Encrypted"
+          subtitle="Transfers are authenticated and encrypted peer-to-peer. Neither relays nor third parties can read your files."
+        />
       </div>
     </div>
   );

@@ -9,6 +9,7 @@ export interface TransferOptions {
     chunk_size: number;
     window_size: number;
     timeout_ticks: number;
+    require_verification?: boolean;
 }
 
 export interface IceServer {
@@ -25,6 +26,8 @@ export interface UnifiedSharePayload {
     pin?: string;
     peer_id?: string;
     device_name?: string;
+    public_key?: string;
+    qr_secret?: string;
 }
 
 export type SelectedPath =
@@ -91,7 +94,8 @@ export interface TransferSummary {
 
 // Struct variants mapped to standard objects inside the enum
 export type TransferEvent =
-    | { Listening: { port: number, pin?: string | null } }
+    | { Listening: { port: number, pin?: string | null, public_key?: string | null, qr_secret?: string | null } }
+    | { VerificationCode: string }
     | { StateChanged: { direction: TransferDirection, state: ConnectionState, peer?: string } }
     | { PathSelected: { direction: TransferDirection, path: SelectedPath, description: string } }
     | { IncomingRequest: { direction: TransferDirection, file_name: string, total_bytes: number, peer?: string, sender_name?: string } }
@@ -116,4 +120,16 @@ export type PlenumEvent =
 export interface PlenumEventEnvelope {
     session_id: number;
     event: PlenumEvent;
+}
+
+export type TrustBadgeLevel = "trusted" | "tofu" | "unverified";
+
+export interface SavedDeviceDto {
+    id: string;
+    name: string;
+    platform?: "desktop" | "mobile" | "tablet";
+    publicKey?: string;
+    trustState: "trusted" | "tofu";
+    addedAt: string;
+    autoAccept: boolean;
 }

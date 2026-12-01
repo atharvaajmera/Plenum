@@ -1,12 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { FileDown } from "lucide-react";
+import { ShieldCheck, ShieldAlert } from "lucide-react";
+import { FileIcon } from "./icons/AppIcons";
 import { formatBytes } from "../utils/format";
+import { TrustBadgeLevel } from "../types/rust";
 
 export interface IncomingTransfer {
   fileName: string;
   totalBytes: number;
   peer?: string;
   senderName?: string;
+  peerPublicKey?: string;
+  trustState?: TrustBadgeLevel;
+  sameNameNewKey?: boolean;
 }
 
 interface Props {
@@ -14,14 +19,8 @@ interface Props {
   onRespond: (accept: boolean) => void;
 }
 
-/** Matches the engine's APPROVAL_TIMEOUT: it auto-declines after 120 s. */
-const APPROVAL_TIMEOUT_SECS = 120;
+const APPROVAL_TIMEOUT_SECS = 180;
 
-/**
- * Modal accept gate shown when the engine emits `IncomingRequest` and
- * quick-save (auto-accept) is off. The Rust loop blocks until we answer or
- * its own approval timeout declines for us.
- */
 const TransferAcceptDialog: React.FC<Props> = ({ incoming, onRespond }) => {
   const [secondsLeft, setSecondsLeft] = useState(APPROVAL_TIMEOUT_SECS);
 
@@ -31,7 +30,6 @@ const TransferAcceptDialog: React.FC<Props> = ({ incoming, onRespond }) => {
       setSecondsLeft((prev) => {
         if (prev <= 1) {
           clearInterval(interval);
-          // Engine declines on its own; just dismiss the dialog.
           onRespond(false);
           return 0;
         }
@@ -39,8 +37,9 @@ const TransferAcceptDialog: React.FC<Props> = ({ incoming, onRespond }) => {
       });
     }, 1000);
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming]);
+
+  const trustState = incoming.trustState ?? "unverified";
 
   return (
     <div
@@ -61,13 +60,62 @@ const TransferAcceptDialog: React.FC<Props> = ({ incoming, onRespond }) => {
           borderRadius: "12px",
           padding: "24px",
           minWidth: "340px",
-          maxWidth: "420px",
+          maxWidth: "440px",
           boxShadow: "0 8px 24px rgba(0,0,0,0.4)",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "12px", marginBottom: "16px" }}>
-          <FileDown size={28} color="var(--accent-primary)" />
-          <div style={{ fontSize: "16px", fontWeight: 600, color: "var(--text-primary)" }}>Incoming file</div>
+        {/* Same Name, New Key Warning Banner */}
+        {incoming.sameNameNewKey && (
+          <div
+            style={{
+              padding: "12px 14px",
+              backgroundColor: "rgba(248, 113, 113, 0.1)",
+              border: "1px solid rgba(248, 113, 113, 0.35)",
+              borderRadius: "8px",
+              marginBottom: "16px",
+              display: "flex",
+              alignItems: "flex-start",
+              gap: "10px",
+            }}
+          >
+            <ShieldAlert size={20} color="var(--accent-danger, #f87171)" style={{ flexShrink: 0, marginTop: "2px" }} />
+            <div>
+              <div style={{ fontSize: "13px", fontWeight: 700, color: "#f87171" }}>
+                Same Name, New Key Warning
+              </div>
+              <div style={{ fontSize: "12px", color: "var(--text-primary)", marginTop: "2px", lineHeight: "1.4" }}>
+                A saved device is named <strong>"{incoming.senderName}"</strong>, but this request uses a <strong>different cryptographic key</strong>. This could be an impersonation or key replacement attempt.
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "16px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+            <FileIcon size={28} color="var(--accent-primary)" />
+            <div style={{ fontSize: "16px", fontWeight: 600, color: "var(--text-primary)" }}>Incoming file</div>
+          </div>
+
+          {/* Saved Device Badge */}
+          {trustState === "trusted" && (
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                fontSize: "11px",
+                fontWeight: 600,
+                color: "var(--accent-primary)",
+                backgroundColor: "color-mix(in srgb, var(--accent-primary) 12%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--accent-primary) 30%, transparent)",
+                padding: "3px 8px",
+                borderRadius: "6px",
+              }}
+            >
+              <ShieldCheck size={13} />
+              Saved Device
+            </span>
+          )}
         </div>
 
         <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)", wordBreak: "break-all" }}>
@@ -77,8 +125,6 @@ const TransferAcceptDialog: React.FC<Props> = ({ incoming, onRespond }) => {
           {formatBytes(incoming.totalBytes)}
         </div>
 
-        {/* Device name is the primary identity; raw address/session id only a
-            fallback when the sender is an older build without one. */}
         {incoming.senderName ? (
           <div style={{ marginTop: "12px" }}>
             <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)" }}>

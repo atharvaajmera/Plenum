@@ -1,6 +1,7 @@
 // transfer history page in desktop settings
 import React, { useState } from "react";
-import { Upload, Download, FolderOpen, Trash2 } from "lucide-react";
+import { Upload, Download, Trash2 } from "lucide-react";
+import { FolderIcon } from "../components/icons/AppIcons";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { getHistory, clearHistory, HistoryEntry } from "../services/history";
 import { formatBytes, formatDuration, formatTransferMode } from "../utils/format";
@@ -46,7 +47,7 @@ const HistoryPage: React.FC = () => {
         <div
           role="alert"
           onClick={() => setRevealError(null)}
-          style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "8px", backgroundColor: "color-mix(in srgb, #e5484d 12%, transparent)", border: "1px solid color-mix(in srgb, #e5484d 40%, transparent)", color: "var(--text-primary)", fontSize: "13px", cursor: "pointer" }}
+          style={{ marginBottom: "16px", padding: "12px 16px", borderRadius: "8px", backgroundColor: "color-mix(in srgb, var(--accent-danger) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--accent-danger) 35%, transparent)", color: "var(--text-primary)", fontSize: "13px", cursor: "pointer" }}
           title="Dismiss"
         >
           {revealError}
@@ -75,7 +76,7 @@ const HistoryPage: React.FC = () => {
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "36px", height: "36px", borderRadius: "50%", backgroundColor: "var(--bg-sidebar)", flexShrink: 0 }}>
                   {isSend
                     ? <Upload size={18} color="var(--accent-primary)" />
-                    : <Download size={18} color="#4a90e2" />}
+                    : <Download size={18} color="var(--accent-primary)" />}
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: 0 }}>
                   <span style={{ color: "var(--text-primary)", fontWeight: 500, wordBreak: "break-all" }}>{e.fileName}</span>
@@ -91,7 +92,7 @@ const HistoryPage: React.FC = () => {
                   </div>
                 </div>
                 {canReveal && (
-                  <FolderOpen size={16} color="var(--text-secondary)" style={{ flexShrink: 0, marginTop: "8px" }} />
+                  <FolderIcon size={16} color="var(--text-secondary)" style={{ flexShrink: 0, marginTop: "8px" }} />
                 )}
               </div>
             );

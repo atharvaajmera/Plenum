@@ -1,5 +1,5 @@
 :root {
-  /* Using Aether Logo extracted colors */
+  /* Using Plenum Logo extracted colors */
   --bg-app: #181f2a;
   --bg-sidebar: #2c3949;
   /* Logo dominant color */
@@ -16,6 +16,9 @@
   --accent-pill: #290e7f;
   /* Logo deep violet */
   --accent-pill-hover: #3b16a8;
+
+  --accent-danger: #f87171;
+  --accent-warning: #fbbf24;
 
   --border-color: #3b4b5e;
 
@@ -506,7 +509,7 @@ select.pill-select option {
   gap: 16px;
   margin-top: 48px;
   width: 100%;
-  max-width: 340px;
+  max-width: 360px;
 }
 
 .nav-buttons-row {
@@ -942,14 +945,9 @@ select.pill-select option {
   gap: 14px;
   border: 2px solid var(--border-color);
   border-radius: 16px;
-  background: linear-gradient(145deg, var(--bg-card), rgba(44, 57, 73, 0.3));
+  background-color: var(--bg-card);
   transition: all 0.2s ease;
   box-sizing: border-box;
-}
-
-.send-dropzone-card:hover {
-  border-color: var(--accent-primary);
-  background: linear-gradient(145deg, var(--bg-card-hover), rgba(89, 178, 134, 0.08));
 }
 
 .send-code-input::placeholder {
@@ -958,3 +956,95 @@ select.pill-select option {
   color: var(--text-secondary);
   opacity: 0.7;
 }
+
+.send-proceed-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.send-proceed-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 24px;
+  border-radius: 8px;
+  border: none;
+  background-color: var(--accent-primary);
+  color: white;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.send-proceed-btn:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+}
+
+.send-proceed-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.send-selection-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.send-selection-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.send-selection-badge {
+  font-size: 11.5px;
+  color: var(--accent-primary);
+  background: rgba(89, 178, 134, 0.14);
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 650;
+}
+
+.send-change-btn {
+  background: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.send-change-btn:hover {
+  background: var(--bg-card-hover);
+}
+
+.send-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 4px 0;
+  margin-bottom: 14px;
+}
+
+.send-back-btn:hover {
+  color: var(--text-primary);
+}
+
