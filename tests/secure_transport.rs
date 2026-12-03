@@ -52,6 +52,7 @@ fn encrypted_transport_hides_plaintext_and_roundtrips_with_pin() {
             sent: server_capture,
         };
         let mut secure = SecureTransport::accept(recording, Some("ABC234")).unwrap();
+        assert!(secure.is_pairing_authenticated());
         let message = wait_recv(&mut secure).unwrap();
         assert_eq!(message, b"private-file-name.txt::PRIVATE-FILE-CONTENTS");
         secure.send(b"authenticated response").unwrap();
@@ -59,6 +60,7 @@ fn encrypted_transport_hides_plaintext_and_roundtrips_with_pin() {
 
     let tcp = TcpTransport::connect(address).unwrap();
     let mut secure = SecureTransport::connect(tcp, Some("abc234")).unwrap();
+    assert!(secure.is_pairing_authenticated());
     secure
         .send(b"private-file-name.txt::PRIVATE-FILE-CONTENTS")
         .unwrap();
@@ -373,11 +375,13 @@ fn sas_matches_on_both_peers_in_unauthenticated_lan() {
     let server = thread::spawn(move || {
         let tcp = TcpTransport::accept(&listener).unwrap();
         let secure = SecureTransport::accept(tcp, None).unwrap();
+        assert!(!secure.is_pairing_authenticated());
         (secure.sas().to_string(), secure.is_pinned())
     });
 
     let tcp = TcpTransport::connect(address).unwrap();
     let secure = SecureTransport::connect(tcp, None).unwrap();
+    assert!(!secure.is_pairing_authenticated());
     let client_sas = secure.sas().to_string();
     let client_is_pinned = secure.is_pinned();
 
@@ -481,11 +485,14 @@ fn qr_pinning_accepts_when_public_key_matches_and_marks_is_pinned() {
     });
 
     let tcp = TcpTransport::connect(address).unwrap();
-    let secure =
-        SecureTransport::connect_pinned(tcp, None, Some(&server_public_bytes)).unwrap();
+    let secure = SecureTransport::connect_pinned(tcp, None, Some(&server_public_bytes)).unwrap();
     assert!(
         secure.is_pinned(),
         "pinned connection must mark is_pinned = true"
+    );
+    assert!(
+        !secure.is_pairing_authenticated(),
+        "QR public key alone authenticates only the receiver"
     );
 
     let server_sas = server.join().unwrap();
@@ -553,7 +560,10 @@ fn verification_refusal_aborts_before_data() {
     // Transport must not permit data transmission once peer refused/closed
     let mut data_sent_successfully = false;
     for _ in 0..10 {
-        if secure.send(b"PAYLOAD_DATA_THAT_MUST_NOT_BE_DELIVERED").is_err() {
+        if secure
+            .send(b"PAYLOAD_DATA_THAT_MUST_NOT_BE_DELIVERED")
+            .is_err()
+        {
             data_sent_successfully = false;
             break;
         }
@@ -563,5 +573,169 @@ fn verification_refusal_aborts_before_data() {
             break;
         }
     }
-    assert!(!data_sent_successfully, "Refusal must abort session before data transfer");
+    assert!(
+        !data_sent_successfully,
+        "Refusal must abort session before data transfer"
+    );
+}
+
+const QR_TOKEN: &str = "43a8f2cc8d91be956b7300dea8b9ed7d4c8d4ef955ea8cfa0b51f6c52d36fe41";
+
+#[test]
+fn qr_receiver_rejects_forged_and_reflected_client_proofs() {
+    use x25519_dalek::{PublicKey, StaticSecret};
+    for reflect_server_proof in [false, true] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let tcp = TcpTransport::accept(&listener).unwrap();
+            let error = SecureTransport::accept_with_qr(tcp, None, None, Some(QR_TOKEN))
+                .err()
+                .expect("QR mode flag alone must not authenticate a sender");
+            assert!(error.to_string().contains("pairing authentication failed"));
+        });
+        let mut tcp = TcpTransport::connect(addr).unwrap();
+        let client_secret = StaticSecret::random_from_rng(rand::rngs::OsRng);
+        let mut hello = b"PLNSEC01".to_vec();
+        hello.push(2);
+        hello.extend_from_slice(PublicKey::from(&client_secret).as_bytes());
+        hello.extend_from_slice(&[7_u8; 32]);
+        hello.push(2);
+        tcp.send(&hello).unwrap();
+        let response = wait_recv(&mut tcp).unwrap();
+        let proof = if reflect_server_proof {
+            response[74..].to_vec()
+        } else {
+            vec![0_u8; 32]
+        };
+        tcp.send(&proof).unwrap();
+        server.join().unwrap();
+    }
+}
+
+#[test]
+fn qr_token_authenticates_both_peers_without_a_manual_pin() {
+    use x25519_dalek::{PublicKey, StaticSecret};
+    let identity = StaticSecret::random_from_rng(rand::rngs::OsRng);
+    let public = *PublicKey::from(&identity).as_bytes();
+    let secret = identity.to_bytes();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let tcp = TcpTransport::accept(&listener).unwrap();
+        let mut secure =
+            SecureTransport::accept_with_qr(tcp, None, Some(&secret), Some(QR_TOKEN)).unwrap();
+        assert!(secure.is_pairing_authenticated());
+        assert!(
+            !secure.is_pinned(),
+            "receiver must not claim to pin the sender's identity"
+        );
+        assert_eq!(
+            wait_recv(&mut secure).unwrap(),
+            b"QR-authenticated file data"
+        );
+        secure.send(b"accepted").unwrap();
+    });
+    let tcp = TcpTransport::connect(addr).unwrap();
+    let mut secure =
+        SecureTransport::connect_with_qr(tcp, None, Some(&public), Some(QR_TOKEN)).unwrap();
+    assert!(secure.is_pairing_authenticated());
+    assert!(secure.is_pinned());
+    secure.send(b"QR-authenticated file data").unwrap();
+    assert_eq!(wait_recv(&mut secure).unwrap(), b"accepted");
+    server.join().unwrap();
+}
+
+#[test]
+fn a_wrong_or_stale_qr_token_fails_authentication() {
+    use x25519_dalek::{PublicKey, StaticSecret};
+    let identity = StaticSecret::random_from_rng(rand::rngs::OsRng);
+    let public = *PublicKey::from(&identity).as_bytes();
+    let secret = identity.to_bytes();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let tcp = TcpTransport::accept(&listener).unwrap();
+        assert!(SecureTransport::accept_with_qr(tcp, None, Some(&secret), Some(QR_TOKEN)).is_err());
+    });
+    let tcp = TcpTransport::connect(addr).unwrap();
+    let error = SecureTransport::connect_with_qr(tcp, None, Some(&public), Some(&"00".repeat(32)))
+        .err()
+        .expect("wrong QR token must not authenticate");
+    assert!(error.to_string().contains("pairing authentication failed"));
+    server.join().unwrap();
+}
+
+#[test]
+fn qr_authentication_cannot_downgrade_to_a_legacy_handshake() {
+    use x25519_dalek::{PublicKey, StaticSecret};
+    let identity = StaticSecret::random_from_rng(rand::rngs::OsRng);
+    let public = *PublicKey::from(&identity).as_bytes();
+    let secret = identity.to_bytes();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        // Emulate the old no-PIN server ignoring the QR auth byte. This models
+        // a negotiation downgrade, not merely an unsupported new server API.
+        let mut tcp = TcpTransport::accept(&listener).unwrap();
+        let mut hello = wait_recv(&mut tcp).unwrap();
+        hello[73] = 0;
+        struct Prefetched {
+            inner: TcpTransport,
+            hello: Option<Vec<u8>>,
+        }
+        impl Transport for Prefetched {
+            fn send(&mut self, b: &[u8]) -> TransportResult<()> {
+                self.inner.send(b)
+            }
+            fn recv(&mut self) -> TransportResult<Option<Vec<u8>>> {
+                if self.hello.is_some() {
+                    return Ok(self.hello.take());
+                }
+                self.inner.recv()
+            }
+            fn close(&mut self) -> TransportResult<()> {
+                self.inner.close()
+            }
+            fn is_closed(&self) -> bool {
+                self.inner.is_closed()
+            }
+        }
+        let _ = SecureTransport::accept_with_secret(
+            Prefetched {
+                inner: tcp,
+                hello: Some(hello),
+            },
+            None,
+            Some(&secret),
+        );
+    });
+    let tcp = TcpTransport::connect(addr).unwrap();
+    let error = SecureTransport::connect_with_qr(tcp, None, Some(&public), Some(QR_TOKEN))
+        .err()
+        .expect("QR request must reject downgraded authentication");
+    assert!(error.to_string().contains("downgraded"));
+    server.join().unwrap();
+}
+
+#[test]
+fn legacy_client_with_only_a_pinned_key_remains_unverified_on_both_sides() {
+    use x25519_dalek::{PublicKey, StaticSecret};
+    let identity = StaticSecret::random_from_rng(rand::rngs::OsRng);
+    let public = *PublicKey::from(&identity).as_bytes();
+    let secret = identity.to_bytes();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = thread::spawn(move || {
+        let tcp = TcpTransport::accept(&listener).unwrap();
+        let secure =
+            SecureTransport::accept_with_qr(tcp, None, Some(&secret), Some(QR_TOKEN)).unwrap();
+        assert!(!secure.is_pairing_authenticated());
+        secure.sas().to_owned()
+    });
+    let tcp = TcpTransport::connect(addr).unwrap();
+    let secure = SecureTransport::connect_pinned(tcp, None, Some(&public)).unwrap();
+    assert!(secure.is_pinned());
+    assert!(!secure.is_pairing_authenticated());
+    assert_eq!(server.join().unwrap(), secure.sas());
 }

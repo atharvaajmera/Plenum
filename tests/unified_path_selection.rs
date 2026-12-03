@@ -6,7 +6,7 @@
 //! 3. End-to-end LAN unified transfer with PIN authentication.
 //! 4. Fast Happy Eyeballs probing across multi-homed / faulty candidate IPs.
 //! 5. Seamless fallback to WebRTC when LAN is unreachable / blocked (simulating AP isolation).
-//! 6. Fallback to WebRTC when LAN PIN handshake is rejected.
+//! 6. Approval/verification decisions and terminal LAN refusal (no WebRTC retry).
 //! 7. Zero-byte file and multi-chunk large file streaming in unified mode.
 //! 8. Cancellation and clean thread/socket teardown.
 //! 9. Transport-level multipath failover and metrics.
@@ -16,12 +16,13 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{mpsc, Arc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use plenum::app::error::AppError;
 use plenum::app::types::{
     CorePermissions, PlenumEvent, ReceiveUnifiedRequest, SelectedPath, SendUnifiedRequest,
-    TransferDirection, TransferEvent, TransferOptions, UnifiedSharePayload,
+    SessionControl, TransferDirection, TransferEvent, TransferMode, TransferOptions,
+    UnifiedSharePayload,
 };
 use plenum::app::PlenumCore;
 use relay_server::AppState;
@@ -44,6 +45,17 @@ fn unique_dir(label: &str) -> PathBuf {
 
 fn patterned_bytes(len: usize) -> Vec<u8> {
     (0..len).map(|idx| ((idx * 7 + 13) % 251) as u8).collect()
+}
+
+/// Simulate the user approving the verification/incoming-file prompt. Keep the
+/// production verification defaults instead of bypassing them in LAN fixtures.
+fn approve_incoming(control: &SessionControl, event: &PlenumEvent) {
+    if matches!(
+        event,
+        PlenumEvent::Transfer(TransferEvent::IncomingRequest { .. })
+    ) {
+        control.accept();
+    }
 }
 
 /// Spawns an in-process relay server on an ephemeral loopback port,
@@ -191,7 +203,9 @@ fn test_unified_lan_direct_transfer_success() {
     let recv_output = output_dir.clone();
     let recv_handle = thread::spawn(move || {
         let mut core = PlenumCore::new();
+        let control = core.control();
         let mut sink = move |event: PlenumEvent| {
+            approve_incoming(&control, &event);
             let _ = recv_tx.send(event);
         };
         core.receive_file_unified(
@@ -330,7 +344,9 @@ fn test_unified_lan_with_matching_pin_succeeds() {
     let recv_output = output_dir.clone();
     let recv_handle = thread::spawn(move || {
         let mut core = PlenumCore::new();
+        let control = core.control();
         let mut sink = move |event: PlenumEvent| {
+            approve_incoming(&control, &event);
             let _ = recv_tx.send(event);
         };
         core.receive_file_unified(
@@ -396,6 +412,217 @@ fn test_unified_lan_with_matching_pin_succeeds() {
     assert_eq!(received_content, payload);
 }
 
+#[test]
+fn test_unified_verification_waits_for_explicit_approval() {
+    let source_dir = unique_dir("approval-src");
+    let output_dir = unique_dir("approval-out");
+    let file_path = source_dir.join("verified.bin");
+    fs::write(&file_path, b"verified transfer").expect("write source");
+    let mut receiver_core = PlenumCore::new();
+    let receiver_control = receiver_core.control();
+    let (recv_tx, recv_rx) = mpsc::channel();
+    let receiver_output = output_dir.clone();
+    let receiver = thread::spawn(move || {
+        receiver_core.receive_file_unified(
+            ReceiveUnifiedRequest {
+                output_dir: receiver_output,
+                relay_server_url: "ws://127.0.0.1:1/ws".into(),
+                session_id: "VERIFY001".into(),
+                my_peer_id: "verify-receiver".into(),
+                ice_servers: Vec::new(),
+                connect_timeout_secs: 5,
+                port: 0,
+                require_pin: false,
+                auto_accept: true,
+                device_name: None,
+                permissions: CorePermissions::full(),
+                options: TransferOptions::default(),
+            },
+            &mut |event| {
+                let _ = recv_tx.send(event);
+            },
+        )
+    });
+    let (port, pin) = loop {
+        if let PlenumEvent::Transfer(TransferEvent::Listening { port, pin, .. }) = recv_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("Listening event")
+        {
+            break (port, pin);
+        }
+    };
+    let mut payload = UnifiedSharePayload::new("VERIFY001");
+    payload.lan_ips = vec!["127.0.0.1".into()];
+    payload.port = port;
+    payload.pin = pin;
+    let sender = thread::spawn(move || {
+        PlenumCore::new().send_file_unified(
+            SendUnifiedRequest {
+                file_path,
+                file_paths: Vec::new(),
+                payload,
+                relay_server_url: "ws://127.0.0.1:1/ws".into(),
+                my_peer_id: "verify-sender".into(),
+                ice_servers: Vec::new(),
+                connect_timeout_secs: 5,
+                device_name: None,
+                permissions: CorePermissions::full(),
+                options: TransferOptions::default(),
+            },
+            &mut |_| {},
+        )
+    });
+    let mut verification_shown = false;
+    loop {
+        match recv_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("incoming request")
+        {
+            PlenumEvent::Transfer(TransferEvent::VerificationCode(_)) => verification_shown = true,
+            PlenumEvent::Transfer(TransferEvent::IncomingRequest { .. }) => break,
+            _ => {}
+        }
+    }
+    assert!(
+        verification_shown,
+        "unverified LAN peer must show verification"
+    );
+    let deadline = Instant::now() + Duration::from_millis(200);
+    while Instant::now() < deadline {
+        if let Ok(event) = recv_rx.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            assert!(
+                !matches!(event, PlenumEvent::Transfer(TransferEvent::Started { .. })),
+                "auto_accept must not bypass verification"
+            );
+        }
+    }
+    receiver_control.accept();
+    let sent = sender.join().expect("sender join").expect("approved send");
+    let received = receiver
+        .join()
+        .expect("receiver join")
+        .expect("approved receive");
+    assert_eq!(sent.mode, TransferMode::Lan);
+    assert_eq!(received.mode, TransferMode::Lan);
+    assert_eq!(
+        fs::read(output_dir.join("verified.bin")).unwrap(),
+        b"verified transfer"
+    );
+}
+
+#[test]
+fn test_unified_lan_decline_is_terminal_on_both_sides() {
+    let relay_runtime = tokio::runtime::Runtime::new().expect("relay runtime");
+    let relay_url = spawn_relay_server(&relay_runtime);
+    for (auto_accept, require_pin) in [(false, false), (true, false), (true, true)] {
+        let label = format!("DECLINE-{auto_accept}-{require_pin}").to_uppercase();
+        let source_dir = unique_dir(&format!("{label}-src"));
+        let output_dir = unique_dir(&format!("{label}-out"));
+        let file_path = source_dir.join("declined.bin");
+        fs::write(&file_path, b"must not transfer after refusal").expect("write source");
+        let (recv_tx, recv_rx) = mpsc::channel();
+        let receiver_relay = relay_url.clone();
+        let receiver = thread::spawn(move || {
+            let mut core = PlenumCore::new();
+            let control = core.control();
+            core.receive_file_unified(
+                ReceiveUnifiedRequest {
+                    output_dir,
+                    relay_server_url: receiver_relay,
+                    session_id: label,
+                    my_peer_id: "decline-receiver".into(),
+                    ice_servers: Vec::new(),
+                    connect_timeout_secs: 5,
+                    port: 0,
+                    require_pin,
+                    auto_accept,
+                    device_name: None,
+                    permissions: CorePermissions::full(),
+                    options: TransferOptions::default(),
+                },
+                &mut |event| {
+                    if matches!(
+                        &event,
+                        PlenumEvent::Transfer(TransferEvent::IncomingRequest { .. })
+                    ) {
+                        control.decline();
+                    }
+                    let _ = recv_tx.send(event);
+                },
+            )
+        });
+        let (port, pin) = loop {
+            if let PlenumEvent::Transfer(TransferEvent::Listening { port, pin, .. }) = recv_rx
+                .recv_timeout(Duration::from_secs(10))
+                .expect("Listening event")
+            {
+                break (port, pin);
+            }
+        };
+        let mut payload = UnifiedSharePayload::new(format!("DECLINE-{auto_accept}-{require_pin}"));
+        payload.lan_ips = vec!["127.0.0.1".into()];
+        payload.port = port;
+        payload.pin = pin;
+        let mut sender_events = Vec::new();
+        let sent = PlenumCore::new().send_file_unified(
+            SendUnifiedRequest {
+                file_path,
+                file_paths: Vec::new(),
+                payload,
+                relay_server_url: relay_url.clone(),
+                my_peer_id: "decline-sender".into(),
+                ice_servers: Vec::new(),
+                connect_timeout_secs: 5,
+                device_name: None,
+                permissions: CorePermissions::full(),
+                options: TransferOptions::default(),
+            },
+            &mut |event| sender_events.push(event),
+        );
+        let received = receiver.join().expect("receiver join");
+        assert!(
+            matches!(sent, Err(AppError::Rejected(_))),
+            "sender must preserve refusal: {sent:?}"
+        );
+        assert!(
+            matches!(received, Err(AppError::Rejected(_))),
+            "receiver must preserve refusal: {received:?}"
+        );
+        let receiver_events: Vec<_> = recv_rx.try_iter().collect();
+        for events in [&sender_events, &receiver_events] {
+            assert!(events.iter().any(|event| matches!(
+                event,
+                PlenumEvent::Transfer(TransferEvent::PathSelected {
+                    path: SelectedPath::Local { .. },
+                    ..
+                })
+            )));
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|event| matches!(
+                        event,
+                        PlenumEvent::Transfer(TransferEvent::Declined { .. })
+                    ))
+                    .count(),
+                1
+            );
+            assert!(
+                !events.iter().any(|event| matches!(
+                    event,
+                    PlenumEvent::Transfer(TransferEvent::PathSelected {
+                        path: SelectedPath::Internet { .. },
+                        ..
+                    }) | PlenumEvent::Transfer(TransferEvent::Started { .. })
+                        | PlenumEvent::Transfer(TransferEvent::Completed(_))
+                )),
+                "refusal must not start a fallback transfer"
+            );
+        }
+    }
+}
+
 // ============================================================================
 // Suite 4: Multi-IP Probing & Fault Tolerance (Happy Eyeballs)
 // ============================================================================
@@ -414,7 +641,9 @@ fn test_unified_send_probing_skips_dead_ips() {
 
     let recv_handle = thread::spawn(move || {
         let mut core = PlenumCore::new();
+        let control = core.control();
         let mut sink = move |event: PlenumEvent| {
+            approve_incoming(&control, &event);
             let _ = recv_tx.send(event);
         };
         core.receive_file_unified(
@@ -487,7 +716,17 @@ fn test_unified_send_probing_skips_dead_ips() {
 
     // Verify sender selected the working 127.0.0.1 IP
     let mut selected_address = String::new();
+    let mut probe_errors = Vec::new();
+    let mut secure_connection_logged = false;
     while let Ok(event) = send_rx.try_recv() {
+        if let PlenumEvent::Log { message, .. } = &event {
+            if message.starts_with("DIAG unified send: LAN TCP connect failed") {
+                probe_errors.push(message.clone());
+            }
+            if message.starts_with("DIAG unified send: LAN secure connection established") {
+                secure_connection_logged = true;
+            }
+        }
         if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event {
             if let SelectedPath::Local { address } = path {
                 selected_address = address;
@@ -497,6 +736,20 @@ fn test_unified_send_probing_skips_dead_ips() {
     assert!(
         selected_address.starts_with("127.0.0.1:"),
         "Sender must skip dead IPs and bind to working 127.0.0.1 endpoint, got: {selected_address}"
+    );
+    for ip in ["192.0.2.1", "198.51.100.25"] {
+        assert!(
+            probe_errors.iter().any(|message| {
+                message.contains(&format!("endpoint={ip}:"))
+                    && message.contains("kind=")
+                    && message.contains("elapsed_ms=")
+            }),
+            "failed endpoint {ip} must report the TCP error and elapsed time"
+        );
+    }
+    assert!(
+        secure_connection_logged,
+        "successful secure probe must be logged"
     );
 
     let received_bytes = fs::read(output_dir.join("multi_ip.bin")).expect("read output file");
@@ -646,7 +899,9 @@ fn test_unified_zero_byte_file_transfer() {
 
     let recv_handle = thread::spawn(move || {
         let mut core = PlenumCore::new();
+        let control = core.control();
         let mut sink = move |event: PlenumEvent| {
+            approve_incoming(&control, &event);
             let _ = recv_tx.send(event);
         };
         core.receive_file_unified(
@@ -918,7 +1173,9 @@ fn test_unified_multi_file_bundle_transfer() {
     let recv_output = output_dir.clone();
 
     let recv_handle = thread::spawn(move || {
+        let control = core_recv.control();
         let mut sink = move |event: PlenumEvent| {
+            approve_incoming(&control, &event);
             let _ = recv_tx.send(event);
         };
         core_recv.receive_file_unified(
@@ -1042,7 +1299,9 @@ fn test_unified_folder_bundle_transfer() {
     let recv_output = output_dir.clone();
 
     let recv_handle = thread::spawn(move || {
+        let control = core_recv.control();
         let mut sink = move |event: PlenumEvent| {
+            approve_incoming(&control, &event);
             let _ = recv_tx.send(event);
         };
         core_recv.receive_file_unified(
