@@ -1,5 +1,6 @@
 # Rust build output
 /target/
+/desktop/src-tauri/nsis/bin/
 
 # Rust profiling and coverage artifacts
 *.profraw

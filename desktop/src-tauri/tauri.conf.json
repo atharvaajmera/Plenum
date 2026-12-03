@@ -7,6 +7,7 @@
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
+    "beforeBundleCommand": "npm run build:firewall",
     "frontendDist": "../dist"
   },
   "app": {
@@ -41,7 +42,12 @@
     ],
     "windows": {
       "nsis": {
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "nsis/installer.nsi"
+      },
+      "wix": {
+        "fragmentPaths": ["wix/firewall.wxs"],
+        "componentRefs": ["PlenumPrivateFirewall"]
       }
     }
   }

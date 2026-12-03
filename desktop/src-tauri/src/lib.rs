@@ -41,7 +41,8 @@ pub fn run() {
             commands::cancel_session_command,
             commands::send_file_unified_command,
             commands::receive_file_unified_command,
-            commands::get_local_ips_command
+            commands::get_local_ips_command,
+            commands::check_trust_store_quarantine_command
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

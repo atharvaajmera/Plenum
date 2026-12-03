@@ -9,9 +9,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
-use tauri::{AppHandle, Emitter};
-#[cfg(debug_assertions)]
-use tauri::Manager;
+use tauri::{AppHandle, Emitter, Manager};
 
 /// Emits a plenum-event stamped with the producing session's id so the
 /// frontend can drop late events from a transfer
@@ -207,5 +205,14 @@ pub async fn receive_file_unified_command(
 #[tauri::command]
 pub fn get_local_ips_command() -> Vec<String> {
     get_local_ip_addresses()
+}
+
+#[tauri::command]
+pub fn check_trust_store_quarantine_command(app: AppHandle) -> Vec<String> {
+    if let Ok(dir) = app.path().app_data_dir() {
+        plenum::security::store::list_quarantined_files(&dir)
+    } else {
+        Vec::new()
+    }
 }
 

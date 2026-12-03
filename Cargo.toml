@@ -3,7 +3,7 @@ name = "plenum"
 version = "0.3.0"
 edition = "2024"
 [workspace]
-members = ["desktop/src-tauri", "mobile/rust", "relay-server"]
+members = ["desktop/src-tauri", "desktop/src-tauri/nsis/firewall-helper", "mobile/rust", "relay-server"]
 
 [dependencies]
 base64 = "0.22"

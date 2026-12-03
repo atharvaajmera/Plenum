@@ -6,6 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:firewall": "node scripts/build-firewall-helper.mjs",
+    "test": "node --test tests/transfer-path.test.mjs tests/qr-payload.test.mjs tests/receive-startup.test.mjs",
+    "test:firewall": "node --test tests/firewall-helper.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?if $(sys.BUILDARCH)="x86"?>
+  <?define Win64 = "no" ?>
+<?else?>
+  <?define Win64 = "yes" ?>
+<?endif?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:firewall="http://schemas.microsoft.com/wix/FirewallExtension">
+  <Fragment>
+    <DirectoryRef Id="INSTALLDIR">
+      <Component Id="PlenumPrivateFirewall" Guid="{C89A99C8-13F4-4FF7-B388-029633CE8A63}" Win64="$(var.Win64)">
+        <RegistryValue Root="HKLM" Key="Software\Plenum\Firewall" Name="PrivateLan" Type="integer" Value="1" KeyPath="yes" />
+        <firewall:FirewallException Id="PlenumPrivateTcp" Name="Plenum LAN TCP (Private) - [#Path]"
+            File="Path" Protocol="tcp" Profile="private" Scope="localSubnet" />
+        <firewall:FirewallException Id="PlenumPrivateDiscovery" Name="Plenum Discovery UDP (Private) - [#Path]"
+            File="Path" Protocol="udp" Port="41820" Profile="private" Scope="localSubnet" />
+      </Component>
+    </DirectoryRef>
+  </Fragment>
+</Wix>
