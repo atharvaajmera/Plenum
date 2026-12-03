@@ -19,6 +19,8 @@ class UnifiedSharePayload {
   final String? pin;
   final String? peerId;
   final String? deviceName;
+  final String? publicKey;
+  final String? qrSecret;
 
   const UnifiedSharePayload({
     this.version = 1,
@@ -28,6 +30,8 @@ class UnifiedSharePayload {
     this.pin,
     this.peerId,
     this.deviceName,
+    this.publicKey,
+    this.qrSecret,
   });
 
   String toUri() {
@@ -49,6 +53,12 @@ class UnifiedSharePayload {
     }
     if (deviceName != null && deviceName!.trim().isNotEmpty) {
       query['n'] = deviceName!.trim();
+    }
+    if (publicKey != null && publicKey!.trim().isNotEmpty) {
+      query['pk'] = publicKey!.trim();
+    }
+    if (qrSecret != null) {
+      query['q'] = qrSecret!;
     }
     return 'plenum://v1/connect?${Uri(queryParameters: query).query}';
   }
@@ -97,6 +107,8 @@ class QrPayload {
           final pin = params['pin']?.trim();
           final peerId = params['id']?.trim() ?? params['peer']?.trim();
           final deviceName = params['n']?.trim() ?? params['name']?.trim();
+          final publicKey = params['pk']?.trim() ?? params['pub']?.trim() ?? params['key']?.trim() ?? params['public_key']?.trim();
+          final qrSecret = params['q'] ?? params['qr_secret'];
           final version = int.tryParse(params['v'] ?? '1') ?? 1;
 
           if (room.isNotEmpty) {
@@ -108,6 +120,8 @@ class QrPayload {
               pin: pin != null && pin.isNotEmpty ? pin : null,
               peerId: peerId != null && peerId.isNotEmpty ? peerId : null,
               deviceName: deviceName != null && deviceName.isNotEmpty ? deviceName : null,
+              publicKey: publicKey != null && publicKey.isNotEmpty ? publicKey : null,
+              qrSecret: qrSecret,
             );
             return QrPayload(
               type: QrPayloadType.unified,

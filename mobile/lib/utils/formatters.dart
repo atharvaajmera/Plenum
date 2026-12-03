@@ -16,12 +16,27 @@ String formatDuration(int ms) {
 String? formatTransferMode(dynamic mode) {
   switch (mode) {
     case 'Lan':
-      return 'LAN';
+      return 'LAN (TCP)';
     case 'Direct':
-      return 'Direct';
+      return 'WebRTC (direct)';
     case 'Relay':
-      return 'Relay';
+      return 'WebRTC (relay)';
     default:
       return null;
   }
+}
+
+/// Selection can precede ICE nomination. A false flag is not yet proof of a
+/// direct route; connected/completed modes replace this provisional badge.
+String? formatSelectedPath(dynamic path) {
+  if (path == 'DirectLan' ||
+      (path is Map && (path.containsKey('Local') || path.containsKey('DirectLan')))) {
+    return formatTransferMode('Lan');
+  }
+  if (path is Map && path['Internet'] is Map) {
+    return path['Internet']['is_relayed'] == true
+        ? formatTransferMode('Relay')
+        : 'WebRTC (connecting)';
+  }
+  return null;
 }

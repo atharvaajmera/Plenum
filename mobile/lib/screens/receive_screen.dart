@@ -21,6 +21,8 @@ import '../utils/formatters.dart';
 import '../utils/transfer_metrics.dart';
 import '../widgets/success_check.dart';
 import '../widgets/qr_card_frame.dart';
+import '../widgets/app_icons.dart';
+import '../widgets/transfer_route_badge.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../utils/qr_payload.dart';
 import 'settings_screen.dart';
@@ -63,7 +65,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   String? _savedLocation;
   Timer? _reArmTimer;
 
+  String? _currentFileName;
+  String? _currentPeerName;
+
   // Summary fields kept for the success card after completion.
+  String? _completedFileName;
   String? _completedPeerName;
   String? _completedDuration;
   String? _completedMode;
@@ -108,7 +114,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     }
   }
 
-  void _stopReceiving({Object? lockToken, bool resetPhase = true}) {
+  void _stopReceiving({Object? lockToken, bool resetPhase = true, bool keepRoomCode = false}) {
     TransferLock.release(lockToken ?? _lockToken);
     _lockToken = null;
     final token = _sessionToken;
@@ -130,9 +136,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _statusMessage = 'Tap radar to start receiving';
       _pin = null;
       _unifiedQrPayload = null;
+      if (!keepRoomCode) {
+        _roomCode = null;
+      }
       _selectedPathBadge = null;
       _requirePinActive = false;
-      _roomCode = null;
       _progress = null;
       _totalBytes = null;
       _transferredBytes = null;
@@ -145,7 +153,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     });
   }
 
-  Future<void> _startUnifiedReceiver() async {
+  Future<void> _startUnifiedReceiver({String? existingRoomCode}) async {
     if (_isListening) return;
 
     final grantedStorage = await ReceiveStorage.ensurePermission();
@@ -167,15 +175,15 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     await Permission.nearbyWifiDevices.request();
     if (!mounted) return;
 
-    final outputDir = await ReceiveStorage.outputDir();
-    if (!mounted) return;
     final settings = context.read<SettingsService>();
+    final outputDir = await ReceiveStorage.outputDir(customDir: settings.customReceiveFolder);
+    if (!mounted) return;
     final deviceName = settings.deviceName;
     final requirePin = settings.requirePin;
     final autoAccept = settings.autoAccept;
     final relayServerUrl = settings.relayServerUrl;
 
-    final code = generateRoomCodeSync();
+    final code = existingRoomCode ?? generateRoomCodeSync();
     final myPeerId = generatePeerIdSync();
     final localIps = getLocalIpsSync();
 
@@ -203,12 +211,8 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _roomCode = code;
       _selectedPathBadge = null;
       _statusMessage = 'Ready to receive files (Wi-Fi & Internet active)';
-      _unifiedQrPayload = QrPayload.encodeUnified(UnifiedSharePayload(
-        roomCode: code,
-        lanIps: localIps,
-        peerId: myPeerId,
-        deviceName: deviceName,
-      ));
+      // Publish only the full, fresh session QR after Listening arrives.
+      _unifiedQrPayload = null;
     });
 
     Object? lockToken;
@@ -236,7 +240,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       connectTimeoutSecs: BigInt.from(600),
       port: 0,
       requirePin: requirePin,
-      autoAccept: autoAccept,
+      autoAccept: false,
       deviceName: deviceName,
     ).listen((eventJson) {
       if (!mounted) return;
@@ -253,6 +257,8 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           final listening = trans['Listening'];
           final token = listening['pin']?.toString();
           final port = listening['port'] as int?;
+          final pubKey = listening['public_key']?.toString();
+          final qrSecret = listening['qr_secret']?.toString();
           setState(() {
             _pin = token;
             _statusMessage = 'Ready to receive files';
@@ -260,9 +266,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               roomCode: code,
               lanIps: localIps,
               port: port ?? 0,
-              pin: token,
+              pin: requirePin ? token : null,
               peerId: myPeerId,
               deviceName: deviceName,
+              publicKey: pubKey,
+              qrSecret: qrSecret,
             ));
           });
           return;
@@ -270,16 +278,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         if (trans['PathSelected'] != null) {
           final path = trans['PathSelected']['path'];
           setState(() {
-            if (path is Map && path['Local'] != null) {
-              final addr = path['Local']['address'] ?? '';
-              _selectedPathBadge = 'Local Wi-Fi ($addr)';
-            } else if (path == 'DirectLan' || (path is Map && path.containsKey('DirectLan'))) {
-              _selectedPathBadge = 'Local Wi-Fi (Direct)';
-            } else if (path is Map && path['Internet'] != null) {
-              _selectedPathBadge = 'Internet (${path['Internet']['connection_type'] ?? 'P2P'})';
-            } else {
-              _selectedPathBadge = 'Internet ($path)';
-            }
+            _selectedPathBadge = formatSelectedPath(path);
           });
         }
         _handleTransferEvent(trans, outputDir, lockToken);
@@ -325,21 +324,35 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       if (_terminalEventReceived) return;
       final mode = transEvent['ConnectionEstablished']['mode'];
       setState(() {
-        _statusMessage = 'Connected via ${friendlyConnectionMode(mode)}';
+        _selectedPathBadge = formatTransferMode(mode);
+        _statusMessage = _selectedPathBadge == null
+            ? 'Connected to device'
+            : 'Connected via $_selectedPathBadge';
       });
     } else if (transEvent['IncomingRequest'] != null) {
       if (_terminalEventReceived) return;
       final req = transEvent['IncomingRequest'];
       final fileName = req['file_name'] ?? 'Unknown file';
       final totalBytes = req['total_bytes'] ?? 0;
-      if (_autoAcceptActive) {
-        // Auto-accept skips the dialog. Surface the file/sender explicitly so the
-        // user has confirmation of what was accepted even if negotiation stalls
-        // on a slow network.
-        final sender = req['sender_name'] ?? req['peer'] ?? 'device';
+      final senderName = req['sender_name'] as String?;
+      final peer = req['peer'] as String?;
+      final pubKey = req['public_key'] as String?;
+      final settings = context.read<SettingsService>();
+      final trust = settings.getTrustStatus(peerName: senderName ?? peer, publicKey: pubKey);
+
+      final masterAutoAccept = settings.autoAccept;
+      final shouldAutoAccept = (masterAutoAccept || trust.autoAccept) && !trust.sameNameNewKey;
+
+      if (shouldAutoAccept) {
+        final token = _sessionToken;
+        if (token != null) {
+          try {
+            respondToIncoming(sessionToken: token, accept: true);
+          } catch (_) {}
+        }
         setState(() {
           _phase = TransferUiPhase.connecting;
-          _statusMessage = 'Accepting $fileName (${formatBytes(totalBytes)}) from $sender...';
+          _statusMessage = 'Accepting $fileName (${formatBytes(totalBytes)}) from ${senderName ?? peer ?? "device"}...';
         });
       } else {
         setState(() {
@@ -348,8 +361,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         _showIncomingRequestDialog(
           fileName: fileName,
           totalBytes: totalBytes,
-          peer: req['peer'],
-          senderName: req['sender_name'],
+          peer: peer,
+          senderName: senderName,
+          trustState: trust.trustState,
+          sameNameNewKey: trust.sameNameNewKey,
         );
       }
     } else if (transEvent['Cancelled'] != null) {
@@ -364,9 +379,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         _etaText = null;
       });
       _reArmTimer?.cancel();
-      _reArmTimer = Timer(const Duration(seconds: 2), () {
-        if (mounted && _phase == TransferUiPhase.cancelled) _reArmReceiving();
-      });
     } else if (transEvent['Declined'] != null) {
       TransferLock.release(lockToken);
       _lockToken = null;
@@ -382,9 +394,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         _etaText = null;
       });
       _reArmTimer?.cancel();
-      _reArmTimer = Timer(const Duration(seconds: 2), () {
-        if (mounted && _phase == TransferUiPhase.failed) _reArmReceiving();
-      });
     } else if (transEvent['Started'] != null) {
       if (_terminalEventReceived) return;
       final started = transEvent['Started'];
@@ -456,6 +465,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       final peerName = summary['peer_name'] ?? summary['peer'] ?? 'Unknown sender';
       final elapsedMs = summary['elapsed_ms'];
       final mode = formatTransferMode(summary['mode']);
+      _selectedPathBadge = mode;
       final resumedBytes = summary['resumed_bytes'] as int? ?? _resumeBaselineBytes ?? 0;
       final totalBytes = summary['total_bytes'] as int? ?? _totalBytes ?? 0;
       final sessionBytes = max(0, totalBytes - resumedBytes);
@@ -493,32 +503,12 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         _metrics = null;
       });
 
-      void scheduleAutoReset() {
-        _reArmTimer?.cancel();
-        _reArmTimer = Timer(const Duration(seconds: 5), () {
-          if (mounted && _phase == TransferUiPhase.succeeded) {
-            _reArmReceiving();
-          }
-        });
-      }
-
       if (localPath != null) {
         ReceiveStorage.exportToDownloads(localPath).then((saved) {
-          if (mounted) {
-            if (saved != null) {
-              setState(() => _savedLocation = saved);
-            }
-            if (_phase == TransferUiPhase.succeeded) {
-              scheduleAutoReset();
-            }
+          if (mounted && saved != null) {
+            setState(() => _savedLocation = saved);
           }
-        }).catchError((_) {
-          if (mounted && _phase == TransferUiPhase.succeeded) {
-            scheduleAutoReset();
-          }
-        });
-      } else {
-        scheduleAutoReset();
+        }).catchError((_) {});
       }
     }
   }
@@ -527,8 +517,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     _reArmTimer?.cancel();
     // Delete the app-dir copy now that the user has had time to Open/Share.
     _deleteAppDirCopyIfExported();
-    _stopReceiving(resetPhase: true);
-    _startUnifiedReceiver();
+    final currentCode = _roomCode;
+    _stopReceiving(resetPhase: true, keepRoomCode: true);
+    _startUnifiedReceiver(existingRoomCode: currentCode);
   }
 
   Future<void> _showIncomingRequestDialog({
@@ -536,8 +527,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     required int totalBytes,
     String? peer,
     String? senderName,
+    String trustState = 'unverified',
+    bool sameNameNewKey = false,
   }) async {
-    if (_autoAcceptActive) return; // engine already proceeding
     final token = _sessionToken;
     if (token == null) return;
     setState(() => _statusMessage = 'Incoming file — waiting for your decision');
@@ -545,11 +537,66 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Incoming file'),
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            const Text('Incoming file'),
+            if (trustState == 'trusted')
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.accentPrimary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.3)),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.shield_outlined, size: 12, color: AppTheme.accentPrimary),
+                    SizedBox(width: 4),
+                    Text('Saved Device', style: TextStyle(color: AppTheme.accentPrimary, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+          ],
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (sameNameNewKey)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: AppTheme.accentDanger.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: AppTheme.accentDanger.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.shield_outlined, color: AppTheme.accentDanger, size: 20),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Same Name, New Key Warning',
+                            style: TextStyle(color: AppTheme.accentDanger, fontWeight: FontWeight.bold, fontSize: 12),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'A saved device is named "$senderName", but this connection uses a DIFFERENT cryptographic key. Possible spoofing or impersonation attempt.',
+                            style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             Text(fileName, style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
             Text(formatBytes(totalBytes), style: TextStyle(color: AppTheme.textSecondaryOf(context))),
@@ -583,9 +630,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     try {
       respondToIncoming(sessionToken: token, accept: accepted == true);
     } catch (_) {}
-    if (accepted != true) {
-      setState(() => _statusMessage = 'Transfer declined');
-    }
+    setState(() {
+      if (accepted != true) {
+        _statusMessage = 'Transfer declined';
+      }
+    });
   }
 
 
@@ -674,33 +723,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (_selectedPathBadge != null) ...[
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: _selectedPathBadge!.contains('Local')
-                    ? const Color(0xFF166534).withValues(alpha: 0.3)
-                    : const Color(0xFF1E40AF).withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _selectedPathBadge!.contains('Local')
-                       ? const Color(0xFF22C55E).withValues(alpha: 0.5)
-                      : const Color(0xFF3B82F6).withValues(alpha: 0.5),
-                ),
-              ),
-              child: Text(
-                _selectedPathBadge!,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _selectedPathBadge!.contains('Local')
-                      ? const Color(0xFF4ADE80)
-                      : const Color(0xFF60A5FA),
-                ),
-              ),
-            ),
-          ],
           Row(
             children: [
               Expanded(
@@ -926,8 +948,395 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     );
   }
 
+  Widget _buildSuccessCard() {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: AppTheme.bgCardOf(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.borderColorOf(context)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Center(child: SuccessCheck()),
+          const SizedBox(height: 14),
+          Text(
+            _completedFileName ?? 'File received successfully',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimaryOf(context),
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.bgSidebarOf(context),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppTheme.borderColorOf(context)),
+            ),
+            child: Column(
+              children: [
+                if (_completedPeerName != null) ...[
+                  Row(
+                    children: [
+                      Icon(Icons.monitor, size: 16, color: AppTheme.textSecondaryOf(context)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _completedPeerName!,
+                          style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                        ),
+                      ),
+                      if (!context.watch<SettingsService>().isSavedDevice(_completedPeerName))
+                        GestureDetector(
+                          onTap: () {
+                            context.read<SettingsService>().addSavedDevice(SavedDevice(
+                              id: DateTime.now().millisecondsSinceEpoch.toString(),
+                              name: _completedPeerName!,
+                              addedAt: DateTime.now(),
+                              autoAccept: true,
+                            ));
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Saved "$_completedPeerName" to saved devices'),
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                            );
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: AppTheme.accentPrimary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.shield_outlined, size: 13, color: AppTheme.accentPrimary),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Save Device',
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.accentPrimary),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Row(
+                  children: [
+                    Icon(Icons.timer_outlined, size: 16, color: AppTheme.textSecondaryOf(context)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '${_completedDuration ?? "-"} • ${_completedMode ?? "Unknown"}',
+                        style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: AppTheme.accentPrimary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.4)),
+            ),
+            child: Text(
+              _savedLocation != null ? 'Saved to $_savedLocation' : 'Saved to Downloads',
+              style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 12, fontWeight: FontWeight.w600),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _openSavedFile,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.accentPrimary,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Open', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _shareSavedFile,
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppTheme.accentPrimary),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Share', style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.accentPrimary)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: _reArmReceiving,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.accentPrimary,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: const Text('Receive More', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _reArmReceiving,
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: AppTheme.borderColorOf(context)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  child: Text(
+                    'Done',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.textPrimaryOf(context),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInterruptedCard() {
+    final isCancelled = _phase == TransferUiPhase.cancelled;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppTheme.bgCardOf(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.borderColorOf(context)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: isCancelled ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.12) : AppTheme.accentDanger.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isCancelled ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.25) : AppTheme.accentDanger.withValues(alpha: 0.25),
+              ),
+            ),
+            child: Center(
+              child: Icon(
+                isCancelled ? Icons.close_rounded : Icons.error_outline_rounded,
+                size: 26,
+                color: isCancelled ? AppTheme.textSecondaryOf(context) : AppTheme.accentDanger,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            isCancelled ? 'Transfer Cancelled' : 'Transfer Interrupted',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimaryOf(context),
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _statusMessage.isNotEmpty ? _statusMessage : (isCancelled ? 'Transfer was cancelled.' : 'Could not receive file.'),
+            style: TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context)),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            onPressed: () {
+              _stopReceiving(resetPhase: true);
+              _startUnifiedReceiver();
+            },
+            icon: const Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+            label: const Text('Start Over', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.accentPrimary,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveReceivingCard() {
+    final fileName = _currentFileName ?? 'Incoming file';
+    final fileSize = _totalBytes ?? 0;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppTheme.bgCardOf(context),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.borderColorOf(context)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppTheme.accentPrimary.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Center(
+              child: AppFileIcon(size: 28),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Receiving $fileName...',
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.textPrimaryOf(context),
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            _currentPeerName != null
+                ? 'From $_currentPeerName'
+                : (fileSize > 0 ? 'Receiving (${formatBytes(fileSize)})...' : 'Receiving file...'),
+            style: TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context)),
+            textAlign: TextAlign.center,
+          ),
+          if (_selectedPathBadge != null) ...[
+            TransferRouteBadge(
+              route: _selectedPathBadge!,
+              margin: const EdgeInsets.only(top: 12),
+            ),
+          ],
+          const SizedBox(height: 20),
+          if (_progress != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: _progress,
+                minHeight: 8,
+                backgroundColor: AppTheme.bgSidebarOf(context),
+                valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.accentPrimary),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Text(
+                  '${(_progress! * 100).toStringAsFixed(1)}% • ${formatBytes(_transferredBytes ?? 0)} / ${formatBytes(_totalBytes ?? 0)}',
+                  style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                ),
+                if (_speedText != null) ...[
+                  const Spacer(),
+                  Flexible(
+                    child: Text(
+                      '$_speedText${_etaText != null && _etaText!.isNotEmpty ? " • $_etaText" : ""}',
+                      style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ] else ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accentPrimary),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  _statusMessage.isNotEmpty ? _statusMessage : 'Connecting to sender...',
+                  style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 24),
+          OutlinedButton(
+            onPressed: () async {
+              if (_sessionToken != null) {
+                try {
+                  cancelSession(sessionToken: _sessionToken!);
+                } catch (_) {}
+              }
+              setState(() {
+                _phase = TransferUiPhase.cancelled;
+                _statusMessage = 'Transfer cancelled';
+              });
+            },
+            style: OutlinedButton.styleFrom(
+              side: BorderSide(color: AppTheme.borderColorOf(context)),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: Text(
+              'Cancel Transfer',
+              style: TextStyle(
+                color: AppTheme.textPrimaryOf(context),
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isSuccess = _phase == TransferUiPhase.succeeded;
+    final isInterrupted = _phase == TransferUiPhase.failed || _phase == TransferUiPhase.cancelled;
+    final isTransferring = _phase == TransferUiPhase.transferring || (_phase == TransferUiPhase.connecting && _currentFileName != null) || (_progress != null && !isSuccess);
+
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
@@ -944,187 +1353,67 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           )
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  GestureDetector(
-                    onTap: _isListening ? null : _startUnifiedReceiver,
-                    child: AnimatedRadar(
-                      isListening: _isListening,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _statusMessage,
-                    style: TextStyle(fontSize: 15, color: AppTheme.textSecondaryOf(context)),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (_isListening)
-                    TextButton.icon(
-                      onPressed: _stopReceiving,
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      icon: const Icon(Icons.stop_circle, color: AppTheme.accentPrimary, size: 18),
-                      label: const Text('Stop Receiving', style: TextStyle(color: AppTheme.accentPrimary)),
-                    ),
-                  if (isTransferFailure(_statusMessage))
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          _stopReceiving();
-                          _startUnifiedReceiver();
-                        },
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Retry'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            if (_isListening && _roomCode != null)
-              _buildUnifiedCard(),
-            if (_progress != null) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppTheme.bgSidebarOf(context),
-                  borderRadius: BorderRadius.circular(12),
-                ),
+      body: SafeArea(
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+              sliver: SliverFillRemaining(
+                hasScrollBody: false,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: _progress,
-                        minHeight: 8,
-                        backgroundColor: AppTheme.bgAppOf(context),
-                        valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.accentPrimary),
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Text(
-                          '${(_progress! * 100).toStringAsFixed(1)}%  •  ${formatBytes(_transferredBytes ?? 0)} / ${formatBytes(_totalBytes ?? 0)}',
-                          style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
-                        ),
-                        if (_speedText != null && _etaText != null) ...[
-                          const Spacer(),
-                          Flexible(
-                            child: Text(
-                              '$_speedText • $_etaText',
-                              style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.end,
-                            ),
+                    if (isSuccess) ...[
+                      _buildSuccessCard(),
+                    ] else if (isInterrupted) ...[
+                      _buildInterruptedCard(),
+                    ] else if (isTransferring) ...[
+                      _buildActiveReceivingCard(),
+                    ] else ...[
+                      const Spacer(),
+                      Center(
+                        child: GestureDetector(
+                          onTap: _isListening ? null : _startUnifiedReceiver,
+                          child: AnimatedRadar(
+                            isListening: _isListening,
                           ),
-                        ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        _statusMessage,
+                        style: TextStyle(fontSize: 15, color: AppTheme.textSecondaryOf(context)),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (_isListening) ...[
+                        const SizedBox(height: 6),
+                        Center(
+                          child: TextButton.icon(
+                            onPressed: () => _stopReceiving(resetPhase: true),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            icon: const Icon(Icons.stop_circle, color: AppTheme.accentPrimary, size: 18),
+                            label: const Text('Stop Receiving', style: TextStyle(color: AppTheme.accentPrimary)),
+                          ),
+                        ),
                       ],
-                    ),
-                    if (_progress == 1.0 && _savedFilePath != null) ...[
-                      const SizedBox(height: 8),
-                      const Center(child: SuccessCheck()),
-                      const SizedBox(height: 12),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.bgCardOf(context),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppTheme.borderColorOf(context)),
-                        ),
-                        child: Column(
-                          children: [
-                            if (_completedPeerName != null) ...[
-                              Row(
-                                children: [
-                                  Icon(Icons.monitor, size: 16, color: AppTheme.textSecondaryOf(context)),
-                                  const SizedBox(width: 8),
-                                  Expanded(child: Text(_completedPeerName!, style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13))),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                            ],
-                            Row(
-                              children: [
-                                Icon(Icons.timer_outlined, size: 16, color: AppTheme.textSecondaryOf(context)),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    '${_completedDuration ?? "-"} • ${_completedMode ?? "Unknown"}',
-                                    style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: AppTheme.accentPrimary.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.4)),
-                        ),
-                        child: Text(
-                          _savedLocation != null ? 'Saved to $_savedLocation' : 'Saving to Downloads...',
-                          style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 12, fontWeight: FontWeight.w600),
-                          textAlign: TextAlign.center,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _openSavedFile,
-                              child: const Text('Open'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _shareSavedFile,
-                              child: const Text('Share'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      TextButton(
-                        onPressed: _reArmReceiving,
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        child: const Text('Receive another'),
-                      ),
+                      const Spacer(),
+                      if (_isListening && _roomCode != null) ...[
+                        _buildUnifiedCard(),
+                      ],
                     ],
                   ],
                 ),
               ),
-            ],
+            ),
           ],
         ),
       ),
     );
   }
 }
-

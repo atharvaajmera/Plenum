@@ -59,7 +59,11 @@ class _AnimatedRadarState extends State<AnimatedRadar> with SingleTickerProvider
                 child: CustomPaint(
                   size: const Size(150, 150),
                   painter: _SegmentedRingPainter(
-                    color: widget.isListening ? AppTheme.accentPrimary : AppTheme.borderColorOf(context),
+                    color: widget.isListening
+                        ? AppTheme.accentPrimary
+                        : (AppTheme.isDark(context)
+                            ? AppTheme.borderColor
+                            : AppTheme.textSecondaryLight.withValues(alpha: 0.35)),
                   ),
                 ),
               );
@@ -73,7 +77,11 @@ class _AnimatedRadarState extends State<AnimatedRadar> with SingleTickerProvider
               shape: BoxShape.circle,
               color: AppTheme.bgAppOf(context),
               border: Border.all(
-                color: widget.isListening ? AppTheme.accentPrimary : AppTheme.borderColorOf(context),
+                color: widget.isListening
+                    ? AppTheme.accentPrimary
+                    : (AppTheme.isDark(context)
+                        ? AppTheme.borderColor
+                        : AppTheme.textSecondaryLight.withValues(alpha: 0.4)),
                 width: 2,
               ),
               boxShadow: widget.isListening
@@ -89,7 +97,9 @@ class _AnimatedRadarState extends State<AnimatedRadar> with SingleTickerProvider
             child: Icon(
               Icons.radar,
               size: 20,
-              color: widget.isListening ? AppTheme.accentPrimary : AppTheme.borderColorOf(context),
+              color: widget.isListening
+                  ? AppTheme.accentPrimary
+                  : AppTheme.textSecondaryOf(context),
             ),
           ),
         ],

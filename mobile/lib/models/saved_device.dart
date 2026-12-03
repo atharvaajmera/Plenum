@@ -7,6 +7,8 @@ class SavedDevice {
   final String? platform; // 'desktop', 'mobile', 'tablet', etc.
   final DateTime addedAt;
   final bool autoAccept;
+  final String? publicKey;
+  final String trustState; 
 
   const SavedDevice({
     required this.id,
@@ -14,6 +16,8 @@ class SavedDevice {
     this.platform,
     required this.addedAt,
     this.autoAccept = true,
+    this.publicKey,
+    this.trustState = 'trusted',
   });
 
   SavedDevice copyWith({
@@ -22,6 +26,8 @@ class SavedDevice {
     String? platform,
     DateTime? addedAt,
     bool? autoAccept,
+    String? publicKey,
+    String? trustState,
   }) {
     return SavedDevice(
       id: id ?? this.id,
@@ -29,6 +35,8 @@ class SavedDevice {
       platform: platform ?? this.platform,
       addedAt: addedAt ?? this.addedAt,
       autoAccept: autoAccept ?? this.autoAccept,
+      publicKey: publicKey ?? this.publicKey,
+      trustState: trustState ?? this.trustState,
     );
   }
 
@@ -38,6 +46,8 @@ class SavedDevice {
     'platform': platform,
     'addedAt': addedAt.toIso8601String(),
     'autoAccept': autoAccept,
+    'publicKey': publicKey,
+    'trustState': trustState,
   };
 
   factory SavedDevice.fromJson(Map<String, dynamic> json) => SavedDevice(
@@ -48,6 +58,8 @@ class SavedDevice {
         ? DateTime.tryParse(json['addedAt'] as String) ?? DateTime.now()
         : DateTime.now(),
     autoAccept: json['autoAccept'] as bool? ?? true,
+    publicKey: json['publicKey'] as String?,
+    trustState: json['trustState'] as String? ?? 'trusted',
   );
 
   static List<SavedDevice> decodeList(List<String> rawList) {

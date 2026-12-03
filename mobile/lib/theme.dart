@@ -13,6 +13,8 @@ class AppTheme {
 
   static const Color accentPrimary = Color(0xFF59B286);
   static const Color accentPill = Color(0xFF290E7F);
+  static const Color accentDanger = Color(0xFFF87171);
+  static const Color accentWarning = Color(0xFFFBBF24);
   static const Color borderColor = Color(0xFF3B4B5E);
 
   // Light Palette

@@ -213,12 +213,12 @@ class _QrScannerSheetState extends State<QrScannerSheet>
                 ),
               ),
               const SizedBox(height: 10),
-              Text(
+              const Text(
                 'Plenum needs camera access to scan receiver QR codes and establish zero-friction transfers.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 14,
-                  color: AppTheme.textSecondaryOf(context),
+                  color: Colors.white70,
                   height: 1.4,
                 ),
               ),
@@ -268,10 +268,19 @@ class _QrScannerSheetState extends State<QrScannerSheet>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          Icons.error_outline,
-                          size: 44,
-                          color: Colors.redAccent,
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: AppTheme.accentDanger.withValues(alpha: 0.15),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: AppTheme.accentDanger.withValues(alpha: 0.3)),
+                          ),
+                          child: const Icon(
+                            Icons.videocam_off_outlined,
+                            size: 26,
+                            color: AppTheme.accentDanger,
+                          ),
                         ),
                         const SizedBox(height: 12),
                         const Text(
@@ -349,27 +358,27 @@ class _QrScannerSheetState extends State<QrScannerSheet>
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
-                  color: AppTheme.bgCardOf(context).withValues(alpha: 0.85),
+                  color: const Color(0xCC181F2A),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppTheme.borderColorOf(context)),
+                  border: Border.all(color: const Color(0xFF3B4B5E)),
                 ),
-                child: Row(
+                child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.qr_code_scanner,
                       size: 18,
                       color: AppTheme.accentPrimary,
                     ),
-                    const SizedBox(width: 10),
+                    SizedBox(width: 10),
                     Flexible(
                       child: Text(
                         'Align receiver\'s QR code within the frame',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppTheme.textPrimaryOf(context),
+                          color: Colors.white,
                           fontWeight: FontWeight.w500,
                         ),
                       ),

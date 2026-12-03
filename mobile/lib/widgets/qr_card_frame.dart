@@ -34,6 +34,10 @@ class QrCardFrame extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: BorderRadius.circular(cardRadius),
+        border: Border.all(
+          color: AppTheme.isDark(context) ? Colors.transparent : AppTheme.borderColorLight,
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: showCorners ? 0.36 : 0.22),

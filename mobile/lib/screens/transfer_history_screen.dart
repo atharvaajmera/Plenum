@@ -18,6 +18,45 @@ class TransferHistoryScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text('Transfer History', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 18)),
+        actions: history.isNotEmpty
+            ? [
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Clear History',
+                  onPressed: () async {
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        backgroundColor: AppTheme.bgCardOf(context),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        title: Text(
+                          'Clear Transfer History',
+                          style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.bold),
+                        ),
+                        content: Text(
+                          'Are you sure you want to clear all past transfer records?',
+                          style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, false),
+                            child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            style: TextButton.styleFrom(foregroundColor: AppTheme.accentDanger),
+                            child: const Text('Clear', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (confirm == true) {
+                      await settings.clearTransferHistory();
+                    }
+                  },
+                ),
+              ]
+            : null,
       ),
       body: history.isEmpty
           ? Center(
@@ -45,7 +84,7 @@ class TransferHistoryScreen extends StatelessWidget {
                     backgroundColor: AppTheme.bgCardHoverOf(context),
                     child: Icon(
                       isSend ? Icons.upload : Icons.download,
-                      color: isSend ? AppTheme.accentPrimary : Colors.blueAccent,
+                      color: AppTheme.accentPrimary,
                       size: 18,
                     ),
                   ),
