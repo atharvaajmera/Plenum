@@ -1,0 +1,129 @@
+name: Deploy relay to EC2
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a service update midway through activation or rollback.
+concurrency:
+  group: ec2-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Pre-deployment tests
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ github.sha }}
+
+  image:
+    name: Build and smoke-test Linux relay image
+    needs: [test]
+    runs-on: ${{ vars.EC2_ARCH == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    env:
+      EC2_ARCH: ${{ vars.EC2_ARCH || 'amd64' }}
+      IMAGE: plenum-relay:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate target architecture
+        run: |
+          [[ "$EC2_ARCH" == amd64 || "$EC2_ARCH" == arm64 ]] || { echo '::error::EC2_ARCH must be amd64 or arm64.'; exit 1; }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+      - name: Run real relay WebSocket integration tests on the deployment architecture
+        run: cargo test --locked -p relay-server --all-targets
+      - name: Build locked Linux release image on the runner, not EC2
+        run: docker build --pull -f relay-server/Dockerfile -t "$IMAGE" .
+      - name: Smoke-test startup, health endpoint, and invalid configuration
+        run: |
+          container=$(docker run -d -p 127.0.0.1:18080:8080 "$IMAGE")
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null' EXIT
+          healthy=false
+          for attempt in {1..30}; do
+            if [[ "$(docker inspect --format '{{.State.Health.Status}}' "$container")" == healthy ]] &&
+               [[ "$(curl --fail --silent --max-time 3 http://127.0.0.1:18080/healthz)" == OK ]]; then
+              healthy=true
+              break
+            fi
+            sleep 2
+          done
+          [[ "$healthy" == true ]] || { echo '::error::Relay image failed startup smoke test.'; exit 1; }
+          set +e
+          timeout 15s docker run --rm -e RELAY_BIND_ADDR=invalid "$IMAGE"
+          status=$?
+          set -e
+          [[ "$status" == 1 ]] || { echo '::error::Invalid relay bind configuration must exit with status 1.'; exit 1; }
+      - name: Export the exact tested image and checksum
+        run: |
+          mkdir -p "$RUNNER_TEMP/relay-artifact"
+          docker save "$IMAGE" | gzip > "$RUNNER_TEMP/relay-artifact/relay-image.tar.gz"
+          cd "$RUNNER_TEMP/relay-artifact"
+          sha256sum relay-image.tar.gz > relay-image.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-image
+          path: ${{ runner.temp }}/relay-artifact/*
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    name: Activate tested relay on EC2
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: relay-image
+          path: ${{ runner.temp }}/relay-artifact
+      - name: Transfer verified image, restart relay only, and roll back on failed health checks
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          EC2_SSH_PORT: ${{ vars.EC2_SSH_PORT || '22' }}
+          EC2_DEPLOY_PATH: ${{ vars.EC2_DEPLOY_PATH }}
+          EC2_HEALTH_URL: ${{ vars.EC2_HEALTH_URL }}
+        run: |
+          for name in EC2_HOST EC2_USER EC2_SSH_PRIVATE_KEY EC2_KNOWN_HOSTS EC2_DEPLOY_PATH EC2_HEALTH_URL; do
+            [[ -n "${!name}" ]] || { echo "::error::$name is required."; exit 1; }
+          done
+          [[ "$EC2_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || { echo '::error::Invalid EC2_HOST.'; exit 1; }
+          [[ "$EC2_USER" =~ ^[a-zA-Z_][a-zA-Z0-9_-]*$ ]] || { echo '::error::Invalid EC2_USER.'; exit 1; }
+          [[ "$EC2_SSH_PORT" =~ ^[0-9]+$ ]] || { echo '::error::Invalid SSH port.'; exit 1; }
+          [[ "$EC2_DEPLOY_PATH" == /* && "$EC2_HEALTH_URL" == https://* ]] || { echo '::error::Use an absolute deploy path and an HTTPS health URL.'; exit 1; }
+          cd "$RUNNER_TEMP/relay-artifact"
+          sha256sum --check relay-image.tar.gz.sha256
+          credentials=$(mktemp -d "$RUNNER_TEMP/plenum-ssh.XXXXXX")
+          trap 'rm -f "$credentials/key" "$credentials/known_hosts"; rmdir "$credentials"' EXIT
+          printf '%s\n' "$EC2_SSH_PRIVATE_KEY" > "$credentials/key"
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > "$credentials/known_hosts"
+          chmod 700 "$credentials"
+          chmod 600 "$credentials/key" "$credentials/known_hosts"
+          ssh_options=(-i "$credentials/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$credentials/known_hosts" -o ConnectTimeout=10 -o ServerAliveInterval=15)
+          destination="$EC2_USER@$EC2_HOST"
+          remote_stage=$(ssh "${ssh_options[@]}" -p "$EC2_SSH_PORT" "$destination" 'mktemp -d /var/tmp/plenum-deploy.XXXXXX')
+          [[ "$remote_stage" =~ ^/var/tmp/plenum-deploy\.[a-zA-Z0-9]+$ ]] || { echo '::error::Unexpected remote staging directory.'; exit 1; }
+          scp "${ssh_options[@]}" -P "$EC2_SSH_PORT" relay-image.tar.gz relay-image.tar.gz.sha256 "$destination:$remote_stage/"
+          printf -v arguments '%q ' "$EC2_DEPLOY_PATH" "$GITHUB_SHA" "$EC2_HEALTH_URL" "$remote_stage"
+          ssh "${ssh_options[@]}" -p "$EC2_SSH_PORT" "$destination" "bash -s -- $arguments" < "$GITHUB_WORKSPACE/.github/scripts/deploy-relay.sh"

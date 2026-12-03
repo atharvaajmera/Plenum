@@ -12,24 +12,75 @@ on:
         default: "v0.3.0"
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag_name || github.ref_name }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  prepare:
+    name: Resolve and validate release commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+      tag: ${{ steps.resolve.outputs.tag }}
+    steps:
+      - name: Validate tag format before checkout
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Expected a stable version tag such as v0.3.1."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag_name || github.ref_name }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate all release versions
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: node .github/scripts/release-metadata.mjs validate "$RELEASE_TAG"
+      - name: Resolve immutable commit
+        id: resolve
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Pre-release tests
+    needs: [prepare]
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+
   # 1. BUILD WINDOWS DESKTOP
   release-windows:
     name: Desktop (Windows x64)
+    needs: [prepare, test]
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "npm"
           cache-dependency-path: desktop/package-lock.json
 
@@ -49,28 +100,69 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      - name: Test transfer labels and scoped firewall setup
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p plenum-firewall
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked -p plenum --test secure_transport --test qr_verification
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:firewall
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test tests/firewall-helper.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Require updater signing key
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            throw "TAURI_SIGNING_PRIVATE_KEY is required for a release."
+          }
+
+      # No tagName/releaseId: build locally, never create a partial GitHub release.
       - name: Build Tauri Application
         uses: tauri-apps/tauri-action@v0
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: "./desktop"
-          tagName: ${{ inputs.tag_name || github.ref_name }}
-          releaseName: "Plenum ${{ inputs.tag_name || github.ref_name }}"
-          releaseBody: "Release ${{ inputs.tag_name || github.ref_name }} of Plenum."
-          releaseDraft: true
-          prerelease: false
-          args: --target x86_64-pc-windows-msvc
+          args: --locked --target x86_64-pc-windows-msvc --config src-tauri/tauri.release.conf.json
+
+      - name: Stage Windows installers and updater signatures
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path staged-windows | Out-Null
+          $bundle = "target/x86_64-pc-windows-msvc/release/bundle"
+          foreach ($pattern in @("$bundle/nsis/*.exe", "$bundle/nsis/*.exe.sig", "$bundle/msi/*.msi", "$bundle/msi/*.msi.sig")) {
+            $files = @(Get-ChildItem -Path $pattern -File -ErrorAction Stop)
+            if ($files.Count -ne 1) { throw "Expected exactly one artifact matching $pattern" }
+            Copy-Item -Path $files[0].FullName -Destination staged-windows
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: staged-windows/*
+          if-no-files-found: error
+          retention-days: 7
 
   # 2. BUILD ANDROID (Flutter + Cargokit)
   release-android:
     name: Mobile (Android)
+    needs: [prepare, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
 
       - name: Setup Java (JDK 17)
         uses: actions/setup-java@v4
@@ -81,6 +173,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: "3.41.4"
           channel: "stable"
           cache: true
 
@@ -119,11 +212,11 @@ jobs:
 
       - name: Install Flutter dependencies
         working-directory: mobile
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Verify Release Version
         env:
-          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           VERSION=$(sed -n 's/^version:[[:space:]]*//p' mobile/pubspec.yaml | head -1)
           VERSION_NAME=${VERSION%%+*}
@@ -150,6 +243,7 @@ jobs:
           mkdir -p staged-android
           cp mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk staged-android/Plenum-android-arm64-v8a.apk
           cp mobile/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk staged-android/Plenum-android-armeabi-v7a.apk
+          cp mobile/build/app/outputs/flutter-apk/app-x86_64-release.apk staged-android/Plenum-android-x86_64.apk
           cp mobile/build/app/outputs/flutter-apk/app-release.apk staged-android/Plenum-android-universal.apk
           cp mobile/build/app/outputs/bundle/release/app-release.aab staged-android/Plenum-android.aab
 
@@ -176,27 +270,52 @@ jobs:
             fi
           done
 
-      - name: Generate SHA-256 Checksums
-        run: |
-          cd staged-android
-          sha256sum *.apk *.aab > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-
-      - name: Upload Android Artifacts to Release
-        uses: softprops/action-gh-release@v2
+      - name: Stage Android artifacts without creating a release
+        uses: actions/upload-artifact@v4
         with:
-          files: staged-android/*
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
-          draft: true
+          name: release-android
+          path: staged-android/*
+          if-no-files-found: error
+          retention-days: 7
 
   # 3. FINALIZE RELEASE
   publish-release:
     name: Finalize & Publish Release
-    needs: [release-windows, release-android]
+    needs: [prepare, test, release-windows, release-android]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
-      - name: Publish Draft Release
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+      - name: Validate complete artifacts and generate updater metadata and checksums
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: node .github/scripts/release-metadata.mjs generate release-assets "$RELEASE_TAG" "$GITHUB_REPOSITORY"
+      - name: Create complete draft only after every platform succeeds
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag_name || github.ref_name }}
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ needs.prepare.outputs.sha }}
+          name: Plenum ${{ needs.prepare.outputs.tag }}
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          draft: true
+          prerelease: false
+          generate_release_notes: true
+      - name: Publish complete release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
           draft: false

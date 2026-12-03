@@ -11,7 +11,7 @@
 # `context: .` / `dockerfile: relay-server/Dockerfile` for this reason.
 
 # ---- Stage 1: build ---------------------------------------------------
-FROM rust:1-slim AS builder
+FROM rust:1-slim-bookworm AS builder
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
@@ -30,17 +30,20 @@ WORKDIR /workspace
 # just enough of the other members.
 COPY . .
 
-RUN cargo build --release -p relay-server
+RUN cargo build --locked --release -p relay-server
 
 # ---- Stage 2: runtime ---------------------------------------------------
 FROM debian:bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
+    ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /workspace/target/release/relay-server /usr/local/bin/relay-server
 
 EXPOSE 8080
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
+    CMD curl --fail --silent http://127.0.0.1:8080/healthz | grep -qx OK || exit 1
 
 ENTRYPOINT ["/usr/local/bin/relay-server"]
