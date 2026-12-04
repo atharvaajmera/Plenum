@@ -51,8 +51,6 @@ impl AppState {
     }
 
     pub fn room_exists(&self, session_id: &str) -> bool {
-        self.lock_signaling()
-            .peers_in_session(session_id)
-            .is_some()
+        self.lock_signaling().peers_in_session(session_id).is_some()
     }
 }

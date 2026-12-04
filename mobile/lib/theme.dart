@@ -66,12 +66,18 @@ class AppTheme {
       ),
       textTheme: GoogleFonts.interTextTheme(
         ThemeData.dark().textTheme.copyWith(
-              bodyLarge: const TextStyle(color: textPrimary),
-              bodyMedium: const TextStyle(color: textPrimary),
-              bodySmall: const TextStyle(color: textSecondary),
-              titleLarge: const TextStyle(color: textPrimary, fontWeight: FontWeight.bold),
-              titleMedium: const TextStyle(color: textPrimary, fontWeight: FontWeight.w600),
-            ),
+          bodyLarge: const TextStyle(color: textPrimary),
+          bodyMedium: const TextStyle(color: textPrimary),
+          bodySmall: const TextStyle(color: textSecondary),
+          titleLarge: const TextStyle(
+            color: textPrimary,
+            fontWeight: FontWeight.bold,
+          ),
+          titleMedium: const TextStyle(
+            color: textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -89,7 +95,11 @@ class AppTheme {
         indicatorColor: accentPrimary.withValues(alpha: 0.2),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const TextStyle(color: accentPrimary, fontSize: 12, fontWeight: FontWeight.w600);
+            return const TextStyle(
+              color: accentPrimary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            );
           }
           return const TextStyle(color: textSecondary, fontSize: 12);
         }),
@@ -134,12 +144,18 @@ class AppTheme {
       ),
       textTheme: GoogleFonts.interTextTheme(
         ThemeData.light().textTheme.copyWith(
-              bodyLarge: const TextStyle(color: textPrimaryLight),
-              bodyMedium: const TextStyle(color: textPrimaryLight),
-              bodySmall: const TextStyle(color: textSecondaryLight),
-              titleLarge: const TextStyle(color: textPrimaryLight, fontWeight: FontWeight.bold),
-              titleMedium: const TextStyle(color: textPrimaryLight, fontWeight: FontWeight.w600),
-            ),
+          bodyLarge: const TextStyle(color: textPrimaryLight),
+          bodyMedium: const TextStyle(color: textPrimaryLight),
+          bodySmall: const TextStyle(color: textSecondaryLight),
+          titleLarge: const TextStyle(
+            color: textPrimaryLight,
+            fontWeight: FontWeight.bold,
+          ),
+          titleMedium: const TextStyle(
+            color: textPrimaryLight,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
@@ -157,7 +173,11 @@ class AppTheme {
         indicatorColor: accentPrimary.withValues(alpha: 0.2),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const TextStyle(color: accentPrimary, fontSize: 12, fontWeight: FontWeight.w600);
+            return const TextStyle(
+              color: accentPrimary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            );
           }
           return const TextStyle(color: textSecondaryLight, fontSize: 12);
         }),

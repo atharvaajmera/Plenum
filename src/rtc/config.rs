@@ -15,7 +15,6 @@ pub fn to_rtc_ice_server(ice_server: &IceServer) -> RTCIceServer {
         urls: ice_server.urls.clone(),
         username: ice_server.username.clone().unwrap_or_default(),
         credential: ice_server.credential.clone().unwrap_or_default(),
-        ..Default::default()
     }
 }
 

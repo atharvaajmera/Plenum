@@ -8,17 +8,17 @@ use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
 
+use crate::protocol::ProtocolError;
 use crate::protocol::encoder::encode_packet;
 use crate::protocol::manifest::{
-    from_canonical_cbor, hash_bytes, to_canonical_cbor, FileManifest, IdentityProofPacket,
-    IdentityProofProposal, InitProposal, TransferDecline, TransferFinish,
-    TransferProceed, DOMAIN_INIT, PROTOCOL_VERSION_3,
+    DOMAIN_INIT, FileManifest, IdentityProofPacket, IdentityProofProposal, InitProposal,
+    PROTOCOL_VERSION_3, TransferDecline, TransferFinish, TransferProceed, from_canonical_cbor,
+    hash_bytes, to_canonical_cbor,
 };
 use crate::protocol::packet::{Packet, PacketType};
 use crate::protocol::parser::parse_packet;
-use crate::protocol::ProtocolError;
-use crate::security::identity::DeviceIdentity;
 use crate::security::SecurityError;
+use crate::security::identity::DeviceIdentity;
 use crate::transport::{Transport, TransportError};
 
 pub const DEFAULT_MANIFEST_TIMEOUT: Duration = Duration::from_secs(10);
@@ -41,13 +41,26 @@ pub enum HandshakeError {
     InvalidDomain(String),
     InvalidChannelBinding,
     ManifestTimeout,
-    InsufficientStorage { required: u64, available: u64 },
+    InsufficientStorage {
+        required: u64,
+        available: u64,
+    },
     Declined(String),
     PromptTimeout,
     SessionCancelled,
-    ByteCapExceeded { received: u64, max: u64 },
-    ChunkBeyondFileSize { offset: u64, len: usize, file_size: u64 },
-    ChecksumMismatch { expected: [u8; 32], actual: [u8; 32] },
+    ByteCapExceeded {
+        received: u64,
+        max: u64,
+    },
+    ChunkBeyondFileSize {
+        offset: u64,
+        len: usize,
+        file_size: u64,
+    },
+    ChecksumMismatch {
+        expected: [u8; 32],
+        actual: [u8; 32],
+    },
     InvalidState(String),
 }
 
@@ -58,25 +71,55 @@ impl fmt::Display for HandshakeError {
             Self::Protocol(e) => write!(f, "protocol error: {e}"),
             Self::Security(e) => write!(f, "security error: {e}"),
             Self::Io(e) => write!(f, "i/o error: {e}"),
-            Self::RecipientKeyMismatch => write!(f, "receiver public key did not match pinned recipient key"),
-            Self::NotAddressedToMe => write!(f, "transfer was directed to another recipient public key"),
-            Self::DirectedOnlyRejected => write!(f, "receiver is in directed-only mode and proposal did not specify recipient"),
+            Self::RecipientKeyMismatch => {
+                write!(f, "receiver public key did not match pinned recipient key")
+            }
+            Self::NotAddressedToMe => {
+                write!(f, "transfer was directed to another recipient public key")
+            }
+            Self::DirectedOnlyRejected => write!(
+                f,
+                "receiver is in directed-only mode and proposal did not specify recipient"
+            ),
             Self::SenderRevoked => write!(f, "sender public key is revoked"),
             Self::InvalidIdentityProof(msg) => write!(f, "invalid identity proof: {msg}"),
             Self::InvalidDomain(dom) => write!(f, "invalid proposal domain: {dom}"),
             Self::InvalidChannelBinding => write!(f, "channel binding mismatch"),
-            Self::ManifestTimeout => write!(f, "timed out waiting for file manifest (10s limit exceeded)"),
-            Self::InsufficientStorage { required, available } => {
-                write!(f, "insufficient storage: required {required} bytes, available {available} bytes")
+            Self::ManifestTimeout => write!(
+                f,
+                "timed out waiting for file manifest (10s limit exceeded)"
+            ),
+            Self::InsufficientStorage {
+                required,
+                available,
+            } => {
+                write!(
+                    f,
+                    "insufficient storage: required {required} bytes, available {available} bytes"
+                )
             }
             Self::Declined(reason) => write!(f, "transfer was declined: {reason}"),
-            Self::PromptTimeout => write!(f, "prompt timed out waiting for user confirmation (180s limit)"),
+            Self::PromptTimeout => write!(
+                f,
+                "prompt timed out waiting for user confirmation (180s limit)"
+            ),
             Self::SessionCancelled => write!(f, "session was cancelled"),
             Self::ByteCapExceeded { received, max } => {
-                write!(f, "received bytes ({received}) exceeded declared file size ({max})")
+                write!(
+                    f,
+                    "received bytes ({received}) exceeded declared file size ({max})"
+                )
             }
-            Self::ChunkBeyondFileSize { offset, len, file_size } => {
-                write!(f, "chunk range {offset}..{} exceeds file size {file_size}", offset + *len as u64)
+            Self::ChunkBeyondFileSize {
+                offset,
+                len,
+                file_size,
+            } => {
+                write!(
+                    f,
+                    "chunk range {offset}..{} exceeds file size {file_size}",
+                    offset + *len as u64
+                )
             }
             Self::ChecksumMismatch { expected, actual } => {
                 write!(f, "stream checksum mismatch: expected ")?;
@@ -193,10 +236,10 @@ pub fn execute_sender_handshake<T: Transport>(
     cancel_flag: Option<&AtomicBool>,
     mut on_keepalive: Option<&mut dyn FnMut()>,
 ) -> Result<SenderHandshakeSuccess, HandshakeError> {
-    if let Some(flag) = cancel_flag {
-        if flag.load(Ordering::Relaxed) {
-            return Err(HandshakeError::SessionCancelled);
-        }
+    if let Some(flag) = cancel_flag
+        && flag.load(Ordering::Relaxed)
+    {
+        return Err(HandshakeError::SessionCancelled);
     }
 
     // 1. Send InitProposal
@@ -215,10 +258,10 @@ pub fn execute_sender_handshake<T: Transport>(
     let mut identity_packet: Option<IdentityProofPacket> = None;
 
     while identity_packet.is_none() {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(HandshakeError::SessionCancelled);
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(HandshakeError::SessionCancelled);
         }
         if Instant::now() >= proof_deadline {
             return Err(HandshakeError::InvalidState(
@@ -252,10 +295,10 @@ pub fn execute_sender_handshake<T: Transport>(
     let proof = identity_packet.unwrap();
 
     // Check pinned recipient key if directed transfer
-    if let Some(pinned_pk) = config.recipient_public_key {
-        if proof.receiver_public_key != pinned_pk {
-            return Err(HandshakeError::RecipientKeyMismatch);
-        }
+    if let Some(pinned_pk) = config.recipient_public_key
+        && proof.receiver_public_key != pinned_pk
+    {
+        return Err(HandshakeError::RecipientKeyMismatch);
     }
 
     // Locally reconstruct expected IdentityProofProposal to avoid trusting attacker signed bytes
@@ -288,14 +331,15 @@ pub fn execute_sender_handshake<T: Transport>(
     let mut decision_deadline = Instant::now() + Duration::from_secs(30);
 
     loop {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(HandshakeError::SessionCancelled);
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(HandshakeError::SessionCancelled);
         }
         if Instant::now() >= decision_deadline {
             return Err(HandshakeError::InvalidState(
-                "timed out waiting for receiver transfer decision (no keepalive received)".to_string(),
+                "timed out waiting for receiver transfer decision (no keepalive received)"
+                    .to_string(),
             ));
         }
 
@@ -339,16 +383,19 @@ pub fn execute_sender_handshake<T: Transport>(
 }
 
 /// Executes the receiver side of the two-stage transfer protocol.
-pub fn execute_receiver_handshake<T: Transport, P: FnMut(&FileManifest, &[u8; 32]) -> PromptDecision>(
+pub fn execute_receiver_handshake<
+    T: Transport,
+    P: FnMut(&FileManifest, &[u8; 32]) -> PromptDecision,
+>(
     transport: &mut T,
     config: ReceiverHandshakeConfig<'_>,
     mut prompt_provider: P,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<ReceiverHandshakeSuccess, HandshakeError> {
-    if let Some(flag) = cancel_flag {
-        if flag.load(Ordering::Relaxed) {
-            return Err(HandshakeError::SessionCancelled);
-        }
+    if let Some(flag) = cancel_flag
+        && flag.load(Ordering::Relaxed)
+    {
+        return Err(HandshakeError::SessionCancelled);
     }
 
     // 1. Receive and verify InitProposal
@@ -357,10 +404,10 @@ pub fn execute_receiver_handshake<T: Transport, P: FnMut(&FileManifest, &[u8; 32
     let mut init_proposal: Option<InitProposal> = None;
 
     while init_proposal.is_none() {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(HandshakeError::SessionCancelled);
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(HandshakeError::SessionCancelled);
         }
         if Instant::now() >= start_deadline {
             return Err(HandshakeError::InvalidState(
@@ -439,10 +486,10 @@ pub fn execute_receiver_handshake<T: Transport, P: FnMut(&FileManifest, &[u8; 32
     let mut manifest_opt: Option<FileManifest> = None;
 
     while manifest_opt.is_none() {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(HandshakeError::SessionCancelled);
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(HandshakeError::SessionCancelled);
         }
         if Instant::now() >= manifest_deadline {
             return Err(HandshakeError::ManifestTimeout);
@@ -478,7 +525,9 @@ pub fn execute_receiver_handshake<T: Transport, P: FnMut(&FileManifest, &[u8; 32
 
     // 4. Pre-flight free space check: file_size + 50MB as safety margin
     let available_space = fs4::available_space(config.output_dir)?;
-    let required_space = manifest.file_size.saturating_add(PREFLIGHT_SAFETY_MARGIN_BYTES);
+    let required_space = manifest
+        .file_size
+        .saturating_add(PREFLIGHT_SAFETY_MARGIN_BYTES);
 
     if available_space < required_space {
         let decline = TransferDecline {
@@ -520,19 +569,19 @@ pub fn execute_receiver_handshake<T: Transport, P: FnMut(&FileManifest, &[u8; 32
     let mut next_keepalive = Instant::now() + config.keepalive_interval;
 
     loop {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                let decline = TransferDecline {
-                    transfer_id: manifest.transfer_id,
-                    reason: "Cancelled".to_string(),
-                };
-                let _ = transport.send(&encode_packet(&Packet::new(
-                    PacketType::Decline,
-                    0,
-                    to_canonical_cbor(&decline)?,
-                ))?);
-                return Err(HandshakeError::SessionCancelled);
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            let decline = TransferDecline {
+                transfer_id: manifest.transfer_id,
+                reason: "Cancelled".to_string(),
+            };
+            let _ = transport.send(&encode_packet(&Packet::new(
+                PacketType::Decline,
+                0,
+                to_canonical_cbor(&decline)?,
+            ))?);
+            return Err(HandshakeError::SessionCancelled);
         }
 
         match prompt_provider(&manifest, &init.sender_public_key) {

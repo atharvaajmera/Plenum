@@ -35,7 +35,9 @@ class QrCardFrame extends StatelessWidget {
         color: backgroundColor,
         borderRadius: BorderRadius.circular(cardRadius),
         border: Border.all(
-          color: AppTheme.isDark(context) ? Colors.transparent : AppTheme.borderColorLight,
+          color: AppTheme.isDark(context)
+              ? Colors.transparent
+              : AppTheme.borderColorLight,
           width: 1,
         ),
         boxShadow: [
@@ -116,28 +118,44 @@ class _QrCardCornersPainter extends CustomPainter {
     final pathTL = Path()
       ..moveTo(left, top + l)
       ..lineTo(left, top + r)
-      ..arcToPoint(Offset(left + r, top), radius: Radius.circular(r), clockwise: true)
+      ..arcToPoint(
+        Offset(left + r, top),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
       ..lineTo(left + l, top);
 
     // Top-Right: from top arm rightward, curving clockwise to right arm
     final pathTR = Path()
       ..moveTo(right - l, top)
       ..lineTo(right - r, top)
-      ..arcToPoint(Offset(right, top + r), radius: Radius.circular(r), clockwise: true)
+      ..arcToPoint(
+        Offset(right, top + r),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
       ..lineTo(right, top + l);
 
     // Bottom-Right: from right arm downward, curving clockwise to bottom arm
     final pathBR = Path()
       ..moveTo(right, bottom - l)
       ..lineTo(right, bottom - r)
-      ..arcToPoint(Offset(right - r, bottom), radius: Radius.circular(r), clockwise: true)
+      ..arcToPoint(
+        Offset(right - r, bottom),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
       ..lineTo(right - l, bottom);
 
     // Bottom-Left: from bottom arm leftward, curving clockwise to left arm
     final pathBL = Path()
       ..moveTo(left + l, bottom)
       ..lineTo(left + r, bottom)
-      ..arcToPoint(Offset(left, bottom - r), radius: Radius.circular(r), clockwise: true)
+      ..arcToPoint(
+        Offset(left, bottom - r),
+        radius: Radius.circular(r),
+        clockwise: true,
+      )
       ..lineTo(left, bottom - l);
 
     for (final path in [pathTL, pathTR, pathBR, pathBL]) {

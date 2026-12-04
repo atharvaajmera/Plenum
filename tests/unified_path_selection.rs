@@ -14,17 +14,17 @@
 use std::fs;
 use std::net::SocketAddr;
 use std::path::PathBuf;
-use std::sync::{mpsc, Arc};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use plenum::app::PlenumCore;
 use plenum::app::error::AppError;
 use plenum::app::types::{
     CorePermissions, PlenumEvent, ReceiveUnifiedRequest, SelectedPath, SendUnifiedRequest,
     SessionControl, TransferDirection, TransferEvent, TransferMode, TransferOptions,
     UnifiedSharePayload,
 };
-use plenum::app::PlenumCore;
 use relay_server::AppState;
 use tokio::net::TcpListener;
 
@@ -71,7 +71,9 @@ fn spawn_relay_server(runtime: &tokio::runtime::Runtime) -> String {
         let addr: SocketAddr = listener.local_addr().expect("relay local addr");
 
         tokio::spawn(async move {
-            axum::serve(listener, app).await.expect("relay server error");
+            axum::serve(listener, app)
+                .await
+                .expect("relay server error");
         });
 
         format!("ws://{addr}/ws")
@@ -301,10 +303,10 @@ fn test_unified_lan_direct_transfer_success() {
     // Verify PathSelected event was emitted on both sides
     let mut sender_chose_local = false;
     while let Ok(event) = send_rx.try_recv() {
-        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event {
-            if matches!(path, SelectedPath::Local { .. }) {
-                sender_chose_local = true;
-            }
+        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event
+            && matches!(path, SelectedPath::Local { .. })
+        {
+            sender_chose_local = true;
         }
     }
     assert!(
@@ -314,10 +316,10 @@ fn test_unified_lan_direct_transfer_success() {
 
     let mut receiver_chose_local = false;
     while let Ok(event) = recv_rx.try_recv() {
-        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event {
-            if matches!(path, SelectedPath::Local { .. }) {
-                receiver_chose_local = true;
-            }
+        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event
+            && matches!(path, SelectedPath::Local { .. })
+        {
+            receiver_chose_local = true;
         }
     }
     assert!(
@@ -711,8 +713,16 @@ fn test_unified_send_probing_skips_dead_ips() {
     let send_res = sender_handle.join().expect("sender join");
     let recv_res = recv_handle.join().expect("receiver join");
 
-    assert!(send_res.is_ok(), "Multi-IP probing succeeded: {:?}", send_res);
-    assert!(recv_res.is_ok(), "Multi-IP receiver succeeded: {:?}", recv_res);
+    assert!(
+        send_res.is_ok(),
+        "Multi-IP probing succeeded: {:?}",
+        send_res
+    );
+    assert!(
+        recv_res.is_ok(),
+        "Multi-IP receiver succeeded: {:?}",
+        recv_res
+    );
 
     // Verify sender selected the working 127.0.0.1 IP
     let mut selected_address = String::new();
@@ -727,10 +737,10 @@ fn test_unified_send_probing_skips_dead_ips() {
                 secure_connection_logged = true;
             }
         }
-        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event {
-            if let SelectedPath::Local { address } = path {
-                selected_address = address;
-            }
+        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event
+            && let SelectedPath::Local { address } = path
+        {
+            selected_address = address;
         }
     }
     assert!(
@@ -850,10 +860,10 @@ fn test_unified_fallback_to_webrtc_when_lan_unreachable() {
     // Verify sender emitted PathSelected::Internet
     let mut sender_chose_internet = false;
     while let Ok(event) = send_rx.try_recv() {
-        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event {
-            if matches!(path, SelectedPath::Internet { .. }) {
-                sender_chose_internet = true;
-            }
+        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event
+            && matches!(path, SelectedPath::Internet { .. })
+        {
+            sender_chose_internet = true;
         }
     }
     assert!(
@@ -864,10 +874,10 @@ fn test_unified_fallback_to_webrtc_when_lan_unreachable() {
     // Verify receiver emitted PathSelected::Internet
     let mut receiver_chose_internet = false;
     while let Ok(event) = recv_rx.try_recv() {
-        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event {
-            if matches!(path, SelectedPath::Internet { .. }) {
-                receiver_chose_internet = true;
-            }
+        if let PlenumEvent::Transfer(TransferEvent::PathSelected { path, .. }) = event
+            && matches!(path, SelectedPath::Internet { .. })
+        {
+            receiver_chose_internet = true;
         }
     }
     assert!(
@@ -1251,7 +1261,10 @@ fn test_unified_multi_file_bundle_transfer() {
 
     // Verify zip archive contents
     let received_zip = output_dir.join(&recv_summary.file_name);
-    assert!(received_zip.exists(), "Received zip file must exist on disk");
+    assert!(
+        received_zip.exists(),
+        "Received zip file must exist on disk"
+    );
 
     let zip_file = fs::File::open(&received_zip).expect("open received zip");
     let mut archive = zip::ZipArchive::new(zip_file).expect("parse received zip");
@@ -1268,12 +1281,19 @@ fn test_unified_multi_file_bundle_transfer() {
     use std::io::Read;
     let mut notes_entry = archive.by_name("notes.txt").expect("find notes.txt");
     let mut notes_content = String::new();
-    notes_entry.read_to_string(&mut notes_content).expect("read notes");
+    notes_entry
+        .read_to_string(&mut notes_content)
+        .expect("read notes");
     assert_eq!(notes_content, "Important meeting notes");
 
     // Verify Packaging event was emitted to sender sink
-    let packaging_emitted = send_rx.try_iter().any(|e| matches!(e, PlenumEvent::Transfer(TransferEvent::Packaging { .. })));
-    assert!(packaging_emitted, "Packaging event must be emitted during multi-file archive creation");
+    let packaging_emitted = send_rx
+        .try_iter()
+        .any(|e| matches!(e, PlenumEvent::Transfer(TransferEvent::Packaging { .. })));
+    assert!(
+        packaging_emitted,
+        "Packaging event must be emitted during multi-file archive creation"
+    );
 
     let _ = fs::remove_dir_all(&source_dir);
     let _ = fs::remove_dir_all(&output_dir);
@@ -1372,7 +1392,10 @@ fn test_unified_folder_bundle_transfer() {
     assert_eq!(recv_summary.file_name, "MyAwesomeApp.zip");
 
     let received_zip = output_dir.join("MyAwesomeApp.zip");
-    assert!(received_zip.exists(), "Received zip file must exist on disk");
+    assert!(
+        received_zip.exists(),
+        "Received zip file must exist on disk"
+    );
 
     let zip_file = fs::File::open(&received_zip).expect("open received zip");
     let mut archive = zip::ZipArchive::new(zip_file).expect("parse received zip");
@@ -1381,9 +1404,21 @@ fn test_unified_folder_bundle_transfer() {
         .map(|i| archive.by_index(i).unwrap().name().to_string())
         .collect();
 
-    assert!(file_names.iter().any(|n| n.contains("MyAwesomeApp/README.md")));
-    assert!(file_names.iter().any(|n| n.contains("MyAwesomeApp/assets/logo.png")));
-    assert!(file_names.iter().any(|n| n.contains("MyAwesomeApp/src/main.rs")));
+    assert!(
+        file_names
+            .iter()
+            .any(|n| n.contains("MyAwesomeApp/README.md"))
+    );
+    assert!(
+        file_names
+            .iter()
+            .any(|n| n.contains("MyAwesomeApp/assets/logo.png"))
+    );
+    assert!(
+        file_names
+            .iter()
+            .any(|n| n.contains("MyAwesomeApp/src/main.rs"))
+    );
 
     let _ = fs::remove_dir_all(&source_dir);
     let _ = fs::remove_dir_all(&output_dir);

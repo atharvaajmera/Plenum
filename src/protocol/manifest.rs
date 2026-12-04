@@ -200,8 +200,8 @@ pub fn to_canonical_cbor<T: Serialize>(value: &T) -> Result<Vec<u8>, ProtocolErr
 pub fn from_canonical_cbor<T: DeserializeOwned + Serialize + PartialEq>(
     bytes: &[u8],
 ) -> Result<T, ProtocolError> {
-    let parsed: T = ciborium::from_reader(bytes)
-        .map_err(|e| ProtocolError::Serialization(e.to_string()))?;
+    let parsed: T =
+        ciborium::from_reader(bytes).map_err(|e| ProtocolError::Serialization(e.to_string()))?;
 
     let re_encoded = to_canonical_cbor(&parsed)?;
     if re_encoded != bytes {

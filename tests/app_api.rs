@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use plenum::app::{
-    AppError, BenchmarkRequest, CorePermissions, PermissionKind, PlenumCore,
-    ReceiveUnifiedRequest, SendUnifiedRequest, TransferOptions, UnifiedSharePayload,
+    AppError, BenchmarkRequest, CorePermissions, PermissionKind, PlenumCore, ReceiveUnifiedRequest,
+    SendUnifiedRequest, TransferOptions, UnifiedSharePayload,
 };
 
 #[test]

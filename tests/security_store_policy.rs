@@ -8,11 +8,11 @@ use std::path::{Path, PathBuf};
 use plenum::security::error::SecurityError;
 use plenum::security::keystore::{KeystoreProvider, MockKeystore};
 use plenum::security::policy::{
-    atomic_non_replacing_move, create_temp_part_file, validate_filename, PeerBadge, PolicyConfig,
-    PolicyDecision, PolicyEngine,
+    PeerBadge, PolicyConfig, PolicyDecision, PolicyEngine, atomic_non_replacing_move,
+    create_temp_part_file, validate_filename,
 };
 use plenum::security::store::{
-    CleartextHeader, TrustDeviceRecord, TrustState, TrustStore, STORE_FORMAT_VERSION, STORE_MAGIC,
+    CleartextHeader, STORE_FORMAT_VERSION, STORE_MAGIC, TrustDeviceRecord, TrustState, TrustStore,
 };
 
 struct TestTempDir(PathBuf);
@@ -219,7 +219,10 @@ fn test_header_tampering_fails_aead_and_quarantines() {
 
     // Decryption must fail because AAD binds the cleartext monotonic counter!
     let load_res = TrustStore::load_or_create(&store_path, &keystore);
-    assert!(load_res.is_err(), "Header tampering must fail AEAD tag check");
+    assert!(
+        load_res.is_err(),
+        "Header tampering must fail AEAD tag check"
+    );
     match load_res.unwrap_err() {
         SecurityError::CorruptTrustStore(msg) => {
             assert!(msg.contains("AEAD tag verification or decryption failed"));
@@ -367,10 +370,12 @@ fn test_policy_engine_matrix_and_quotas() {
     let temp_dir = TestTempDir::new("plenum_policy_engine");
     let target_dir = temp_dir.path();
 
-    let mut config = PolicyConfig::default();
-    config.max_auto_accept_size = 100_000_000; // 100 MB
-    config.max_transfers_per_min = 2; // small for testing
-    config.max_global_bytes_per_hour = 200_000_000; // 200 MB
+    let config = PolicyConfig {
+        max_auto_accept_size: 100_000_000,      // 100 MB
+        max_transfers_per_min: 2,               // small for testing
+        max_global_bytes_per_hour: 200_000_000, // 200 MB
+        ..Default::default()
+    };
 
     let engine = PolicyEngine::new(config);
     let peer_a = [0xAAu8; 32];

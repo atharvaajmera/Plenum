@@ -53,7 +53,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   String? _sessionToken;
   Object? _lockToken;
   bool _requirePinActive = false;
-  bool _autoAcceptActive = true;
 
   int? _totalBytes;
   int? _transferredBytes;
@@ -114,7 +113,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     }
   }
 
-  void _stopReceiving({Object? lockToken, bool resetPhase = true, bool keepRoomCode = false}) {
+  void _stopReceiving({
+    Object? lockToken,
+    bool resetPhase = true,
+    bool keepRoomCode = false,
+  }) {
     TransferLock.release(lockToken ?? _lockToken);
     _lockToken = null;
     final token = _sessionToken;
@@ -164,10 +167,17 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           _phase = TransferUiPhase.failed;
           _statusMessage = 'Storage permission needed to save files';
         });
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: const Text('Storage permission is required to save files to Download'),
-          action: SnackBarAction(label: 'Settings', onPressed: () => openAppSettings()),
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text(
+              'Storage permission is required to save files to Download',
+            ),
+            action: SnackBarAction(
+              label: 'Settings',
+              onPressed: () => openAppSettings(),
+            ),
+          ),
+        );
       }
       return;
     }
@@ -176,11 +186,12 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     if (!mounted) return;
 
     final settings = context.read<SettingsService>();
-    final outputDir = await ReceiveStorage.outputDir(customDir: settings.customReceiveFolder);
+    final outputDir = await ReceiveStorage.outputDir(
+      customDir: settings.customReceiveFolder,
+    );
     if (!mounted) return;
     final deviceName = settings.deviceName;
     final requirePin = settings.requirePin;
-    final autoAccept = settings.autoAccept;
     final relayServerUrl = settings.relayServerUrl;
 
     final code = existingRoomCode ?? generateRoomCodeSync();
@@ -207,7 +218,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       _phase = TransferUiPhase.listening;
       _terminalEventReceived = false;
       _requirePinActive = requirePin;
-      _autoAcceptActive = autoAccept;
       _roomCode = code;
       _selectedPathBadge = null;
       _statusMessage = 'Ready to receive files (Wi-Fi & Internet active)';
@@ -230,88 +240,97 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
 
     final sessionToken = DateTime.now().millisecondsSinceEpoch.toString();
     _sessionToken = sessionToken;
-    _localSub = startReceiveUnified(
-      sessionToken: sessionToken,
-      outputDir: outputDir,
-      relayServerUrl: relayServerUrl,
-      sessionId: code,
-      myPeerId: myPeerId,
-      iceServersJson: iceServersJson,
-      connectTimeoutSecs: BigInt.from(600),
-      port: 0,
-      requirePin: requirePin,
-      autoAccept: false,
-      deviceName: deviceName,
-    ).listen((eventJson) {
-      if (!mounted) return;
-      final event = jsonDecode(eventJson);
+    _localSub =
+        startReceiveUnified(
+          sessionToken: sessionToken,
+          outputDir: outputDir,
+          relayServerUrl: relayServerUrl,
+          sessionId: code,
+          myPeerId: myPeerId,
+          iceServersJson: iceServersJson,
+          connectTimeoutSecs: BigInt.from(600),
+          port: 0,
+          requirePin: requirePin,
+          autoAccept: false,
+          deviceName: deviceName,
+        ).listen(
+          (eventJson) {
+            if (!mounted) return;
+            final event = jsonDecode(eventJson);
 
-      if (event['Log'] != null) {
-        _handleLogEvent(event['Log']);
-        return;
-      }
+            if (event['Log'] != null) {
+              _handleLogEvent(event['Log']);
+              return;
+            }
 
-      if (event['Transfer'] != null) {
-        final trans = event['Transfer'];
-        if (trans['Listening'] != null) {
-          final listening = trans['Listening'];
-          final token = listening['pin']?.toString();
-          final port = listening['port'] as int?;
-          final pubKey = listening['public_key']?.toString();
-          final qrSecret = listening['qr_secret']?.toString();
-          setState(() {
-            _pin = token;
-            _statusMessage = 'Ready to receive files';
-            _unifiedQrPayload = QrPayload.encodeUnified(UnifiedSharePayload(
-              roomCode: code,
-              lanIps: localIps,
-              port: port ?? 0,
-              pin: requirePin ? token : null,
-              peerId: myPeerId,
-              deviceName: deviceName,
-              publicKey: pubKey,
-              qrSecret: qrSecret,
-            ));
-          });
-          return;
-        }
-        if (trans['PathSelected'] != null) {
-          final path = trans['PathSelected']['path'];
-          setState(() {
-            _selectedPathBadge = formatSelectedPath(path);
-          });
-        }
-        _handleTransferEvent(trans, outputDir, lockToken);
-      }
-    }, onDone: () {
-      TransferLock.release(lockToken);
-      _lockToken = null;
-      if (mounted) {
-        setState(() {
-          _isListening = false;
-          if (!_terminalEventReceived && !_phase.isTerminal) {
-            _phase = TransferUiPhase.idle;
-          }
-        });
-      }
-    }, onError: (e) {
-      TransferLock.release(lockToken);
-      _lockToken = null;
-      if (mounted) {
-        if (_terminalEventReceived || _phase.isTerminal) return;
-        setState(() {
-          _terminalEventReceived = true;
-          _phase = TransferUiPhase.failed;
-          _statusMessage = friendlyError(e);
-          _isListening = false;
-        });
-      }
-    });
+            if (event['Transfer'] != null) {
+              final trans = event['Transfer'];
+              if (trans['Listening'] != null) {
+                final listening = trans['Listening'];
+                final token = listening['pin']?.toString();
+                final port = listening['port'] as int?;
+                final pubKey = listening['public_key']?.toString();
+                final qrSecret = listening['qr_secret']?.toString();
+                setState(() {
+                  _pin = token;
+                  _statusMessage = 'Ready to receive files';
+                  _unifiedQrPayload = QrPayload.encodeUnified(
+                    UnifiedSharePayload(
+                      roomCode: code,
+                      lanIps: localIps,
+                      port: port ?? 0,
+                      pin: requirePin ? token : null,
+                      peerId: myPeerId,
+                      deviceName: deviceName,
+                      publicKey: pubKey,
+                      qrSecret: qrSecret,
+                    ),
+                  );
+                });
+                return;
+              }
+              if (trans['PathSelected'] != null) {
+                final path = trans['PathSelected']['path'];
+                setState(() {
+                  _selectedPathBadge = formatSelectedPath(path);
+                });
+              }
+              _handleTransferEvent(trans, outputDir, lockToken);
+            }
+          },
+          onDone: () {
+            TransferLock.release(lockToken);
+            _lockToken = null;
+            if (mounted) {
+              setState(() {
+                _isListening = false;
+                if (!_terminalEventReceived && !_phase.isTerminal) {
+                  _phase = TransferUiPhase.idle;
+                }
+              });
+            }
+          },
+          onError: (e) {
+            TransferLock.release(lockToken);
+            _lockToken = null;
+            if (mounted) {
+              if (_terminalEventReceived || _phase.isTerminal) return;
+              setState(() {
+                _terminalEventReceived = true;
+                _phase = TransferUiPhase.failed;
+                _statusMessage = friendlyError(e);
+                _isListening = false;
+              });
+            }
+          },
+        );
   }
 
-
-
-  void _handleTransferEvent(dynamic transEvent, String outputDir, Object? lockToken) {
+  void _handleTransferEvent(
+    dynamic transEvent,
+    String outputDir,
+    Object? lockToken,
+  ) {
     if (transEvent['StateChanged'] != null) {
       if (_terminalEventReceived) return;
       final state = transEvent['StateChanged']['state'];
@@ -338,10 +357,14 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       final peer = req['peer'] as String?;
       final pubKey = req['public_key'] as String?;
       final settings = context.read<SettingsService>();
-      final trust = settings.getTrustStatus(peerName: senderName ?? peer, publicKey: pubKey);
+      final trust = settings.getTrustStatus(
+        peerName: senderName ?? peer,
+        publicKey: pubKey,
+      );
 
       final masterAutoAccept = settings.autoAccept;
-      final shouldAutoAccept = (masterAutoAccept || trust.autoAccept) && !trust.sameNameNewKey;
+      final shouldAutoAccept =
+          (masterAutoAccept || trust.autoAccept) && !trust.sameNameNewKey;
 
       if (shouldAutoAccept) {
         final token = _sessionToken;
@@ -352,7 +375,8 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         }
         setState(() {
           _phase = TransferUiPhase.connecting;
-          _statusMessage = 'Accepting $fileName (${formatBytes(totalBytes)}) from ${senderName ?? peer ?? "device"}...';
+          _statusMessage =
+              'Accepting $fileName (${formatBytes(totalBytes)}) from ${senderName ?? peer ?? "device"}...';
         });
       } else {
         setState(() {
@@ -430,7 +454,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       setState(() {
         _phase = TransferUiPhase.transferring;
         final resumedBytes = transEvent['Resumed']['resumed_bytes'] ?? 0;
-        final percent = _totalBytes != null && _totalBytes! > 0 ? (resumedBytes / _totalBytes! * 100).toStringAsFixed(1) : '0';
+        final percent = _totalBytes != null && _totalBytes! > 0
+            ? (resumedBytes / _totalBytes! * 100).toStringAsFixed(1)
+            : '0';
         _statusMessage = 'Resuming from $percent%...';
       });
     } else if (transEvent['Progress'] != null) {
@@ -462,11 +488,13 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
       final summary = transEvent['Completed'];
       final fileName = summary['file_name'];
       final localPath = fileName != null ? '$outputDir/$fileName' : null;
-      final peerName = summary['peer_name'] ?? summary['peer'] ?? 'Unknown sender';
+      final peerName =
+          summary['peer_name'] ?? summary['peer'] ?? 'Unknown sender';
       final elapsedMs = summary['elapsed_ms'];
       final mode = formatTransferMode(summary['mode']);
       _selectedPathBadge = mode;
-      final resumedBytes = summary['resumed_bytes'] as int? ?? _resumeBaselineBytes ?? 0;
+      final resumedBytes =
+          summary['resumed_bytes'] as int? ?? _resumeBaselineBytes ?? 0;
       final totalBytes = summary['total_bytes'] as int? ?? _totalBytes ?? 0;
       final sessionBytes = max(0, totalBytes - resumedBytes);
       final settings = context.read<SettingsService>();
@@ -498,17 +526,21 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
         _savedFilePath = localPath;
         _savedLocation = null;
         _completedPeerName = peerName;
-        _completedDuration = elapsedMs != null ? formatDuration(elapsedMs) : null;
+        _completedDuration = elapsedMs != null
+            ? formatDuration(elapsedMs)
+            : null;
         _completedMode = mode;
         _metrics = null;
       });
 
       if (localPath != null) {
-        ReceiveStorage.exportToDownloads(localPath).then((saved) {
-          if (mounted && saved != null) {
-            setState(() => _savedLocation = saved);
-          }
-        }).catchError((_) {});
+        ReceiveStorage.exportToDownloads(localPath)
+            .then((saved) {
+              if (mounted && saved != null) {
+                setState(() => _savedLocation = saved);
+              }
+            })
+            .catchError((_) {});
       }
     }
   }
@@ -532,7 +564,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   }) async {
     final token = _sessionToken;
     if (token == null) return;
-    setState(() => _statusMessage = 'Incoming file — waiting for your decision');
+    setState(
+      () => _statusMessage = 'Incoming file — waiting for your decision',
+    );
     final accepted = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -547,14 +581,27 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 decoration: BoxDecoration(
                   color: AppTheme.accentPrimary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.3)),
+                  border: Border.all(
+                    color: AppTheme.accentPrimary.withValues(alpha: 0.3),
+                  ),
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.shield_outlined, size: 12, color: AppTheme.accentPrimary),
+                    Icon(
+                      Icons.shield_outlined,
+                      size: 12,
+                      color: AppTheme.accentPrimary,
+                    ),
                     SizedBox(width: 4),
-                    Text('Saved Device', style: TextStyle(color: AppTheme.accentPrimary, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                    Text(
+                      'Saved Device',
+                      style: TextStyle(
+                        color: AppTheme.accentPrimary,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -571,12 +618,18 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 decoration: BoxDecoration(
                   color: AppTheme.accentDanger.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: AppTheme.accentDanger.withValues(alpha: 0.35)),
+                  border: Border.all(
+                    color: AppTheme.accentDanger.withValues(alpha: 0.35),
+                  ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.shield_outlined, color: AppTheme.accentDanger, size: 20),
+                    const Icon(
+                      Icons.shield_outlined,
+                      color: AppTheme.accentDanger,
+                      size: 20,
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(
@@ -584,12 +637,19 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                         children: [
                           const Text(
                             'Same Name, New Key Warning',
-                            style: TextStyle(color: AppTheme.accentDanger, fontWeight: FontWeight.bold, fontSize: 12),
+                            style: TextStyle(
+                              color: AppTheme.accentDanger,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           Text(
                             'A saved device is named "$senderName", but this connection uses a DIFFERENT cryptographic key. Possible spoofing or impersonation attempt.',
-                            style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 11),
+                            style: TextStyle(
+                              color: AppTheme.textPrimaryOf(context),
+                              fontSize: 11,
+                            ),
                           ),
                         ],
                       ),
@@ -599,18 +659,39 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               ),
             Text(fileName, style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 4),
-            Text(formatBytes(totalBytes), style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+            Text(
+              formatBytes(totalBytes),
+              style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+            ),
             if (senderName != null) ...[
               const SizedBox(height: 8),
-              Text('From: $senderName',
-                  style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
+              Text(
+                'From: $senderName',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
               if (peer != null) ...[
                 const SizedBox(height: 2),
-                Text(peer, style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 11)),
+                Text(
+                  peer,
+                  style: TextStyle(
+                    color: AppTheme.textSecondaryOf(context),
+                    fontSize: 11,
+                  ),
+                ),
               ],
             ] else if (peer != null) ...[
               const SizedBox(height: 4),
-              Text('From: $peer', style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12)),
+              Text(
+                'From: $peer',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
+              ),
             ],
           ],
         ),
@@ -637,7 +718,6 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     });
   }
 
-
   Future<void> _copyRoomCode() async {
     if (_roomCode == null) return;
     try {
@@ -650,7 +730,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not copy — copy the code manually')),
+          const SnackBar(
+            content: Text('Could not copy — copy the code manually'),
+          ),
         );
       }
     }
@@ -658,9 +740,13 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
 
   void _showFileMissingSnack() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('This file was moved or deleted and can no longer be opened.'),
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'This file was moved or deleted and can no longer be opened.',
+        ),
+      ),
+    );
   }
 
   String _openResultMessage(ResultType type) {
@@ -685,9 +771,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
     }
     final result = await OpenFilex.open(path);
     if (result.type != ResultType.done && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_openResultMessage(result.type))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(_openResultMessage(result.type))));
     }
   }
 
@@ -732,7 +818,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   children: [
                     Text(
                       'Room Code',
-                      style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondaryOf(context),
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -755,7 +844,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                       const SizedBox(height: 2),
                       Text(
                         'PIN: $_pin',
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.textSecondaryOf(context)),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textSecondaryOf(context),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 8),
@@ -764,7 +857,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                         GestureDetector(
                           onTap: _copyRoomCode,
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: AppTheme.bgSidebarOf(context),
                               borderRadius: BorderRadius.circular(8),
@@ -775,14 +871,18 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                                 Icon(
                                   _roomCodeCopied ? Icons.check : Icons.copy,
                                   size: 16,
-                                  color: _roomCodeCopied ? AppTheme.accentPrimary : AppTheme.textSecondaryOf(context),
+                                  color: _roomCodeCopied
+                                      ? AppTheme.accentPrimary
+                                      : AppTheme.textSecondaryOf(context),
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   _roomCodeCopied ? 'Copied' : 'Copy',
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: _roomCodeCopied ? AppTheme.accentPrimary : AppTheme.textSecondaryOf(context),
+                                    color: _roomCodeCopied
+                                        ? AppTheme.accentPrimary
+                                        : AppTheme.textSecondaryOf(context),
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -793,9 +893,14 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                         const SizedBox(width: 8),
                         GestureDetector(
                           // ignore: deprecated_member_use
-                          onTap: () => Share.share('Use this code to send files on Plenum: $_roomCode'),
+                          onTap: () => Share.share(
+                            'Use this code to send files on Plenum: $_roomCode',
+                          ),
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
                             decoration: BoxDecoration(
                               color: AppTheme.bgSidebarOf(context),
                               borderRadius: BorderRadius.circular(8),
@@ -803,7 +908,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.share, size: 16, color: AppTheme.textSecondaryOf(context)),
+                                Icon(
+                                  Icons.share,
+                                  size: 16,
+                                  color: AppTheme.textSecondaryOf(context),
+                                ),
                                 const SizedBox(width: 4),
                                 Text(
                                   'Share',
@@ -867,7 +976,10 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           const SizedBox(height: 8),
           Text(
             'Scan QR with sender, or enter room code above',
-            style: TextStyle(fontSize: 11, color: AppTheme.textSecondaryOf(context)),
+            style: TextStyle(
+              fontSize: 11,
+              color: AppTheme.textSecondaryOf(context),
+            ),
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -904,7 +1016,11 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.close, size: 20, color: AppTheme.textSecondaryOf(context)),
+                    icon: Icon(
+                      Icons.close,
+                      size: 20,
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                     onPressed: () => Navigator.of(ctx).pop(),
                   ),
                 ],
@@ -986,45 +1102,74 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 if (_completedPeerName != null) ...[
                   Row(
                     children: [
-                      Icon(Icons.monitor, size: 16, color: AppTheme.textSecondaryOf(context)),
+                      Icon(
+                        Icons.monitor,
+                        size: 16,
+                        color: AppTheme.textSecondaryOf(context),
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           _completedPeerName!,
-                          style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                          style: TextStyle(
+                            color: AppTheme.textSecondaryOf(context),
+                            fontSize: 13,
+                          ),
                         ),
                       ),
-                      if (!context.watch<SettingsService>().isSavedDevice(_completedPeerName))
+                      if (!context.watch<SettingsService>().isSavedDevice(
+                        _completedPeerName,
+                      ))
                         GestureDetector(
                           onTap: () {
-                            context.read<SettingsService>().addSavedDevice(SavedDevice(
-                              id: DateTime.now().millisecondsSinceEpoch.toString(),
-                              name: _completedPeerName!,
-                              addedAt: DateTime.now(),
-                              autoAccept: true,
-                            ));
+                            context.read<SettingsService>().addSavedDevice(
+                              SavedDevice(
+                                id: DateTime.now().millisecondsSinceEpoch
+                                    .toString(),
+                                name: _completedPeerName!,
+                                addedAt: DateTime.now(),
+                                autoAccept: true,
+                              ),
+                            );
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Saved "$_completedPeerName" to saved devices'),
+                                content: Text(
+                                  'Saved "$_completedPeerName" to saved devices',
+                                ),
                                 behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
                               ),
                             );
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: AppTheme.accentPrimary.withValues(alpha: 0.15),
+                              color: AppTheme.accentPrimary.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.shield_outlined, size: 13, color: AppTheme.accentPrimary),
+                                Icon(
+                                  Icons.shield_outlined,
+                                  size: 13,
+                                  color: AppTheme.accentPrimary,
+                                ),
                                 SizedBox(width: 4),
                                 Text(
                                   'Save Device',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.accentPrimary),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.accentPrimary,
+                                  ),
                                 ),
                               ],
                             ),
@@ -1036,12 +1181,19 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 ],
                 Row(
                   children: [
-                    Icon(Icons.timer_outlined, size: 16, color: AppTheme.textSecondaryOf(context)),
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 16,
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '${_completedDuration ?? "-"} • ${_completedMode ?? "Unknown"}',
-                        style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                        style: TextStyle(
+                          color: AppTheme.textSecondaryOf(context),
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ],
@@ -1056,11 +1208,19 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
             decoration: BoxDecoration(
               color: AppTheme.accentPrimary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.4)),
+              border: Border.all(
+                color: AppTheme.accentPrimary.withValues(alpha: 0.4),
+              ),
             ),
             child: Text(
-              _savedLocation != null ? 'Saved to $_savedLocation' : 'Saved to Downloads',
-              style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 12, fontWeight: FontWeight.w600),
+              _savedLocation != null
+                  ? 'Saved to $_savedLocation'
+                  : 'Saved to Downloads',
+              style: TextStyle(
+                color: AppTheme.textPrimaryOf(context),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -1075,9 +1235,17 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.accentPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                  child: const Text('Open', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                  child: const Text(
+                    'Open',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1087,9 +1255,17 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: AppTheme.accentPrimary),
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                  child: const Text('Share', style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.accentPrimary)),
+                  child: const Text(
+                    'Share',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.accentPrimary,
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -1103,9 +1279,17 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.accentPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                  child: const Text('Receive More', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                  child: const Text(
+                    'Receive More',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -1115,7 +1299,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                   style: OutlinedButton.styleFrom(
                     side: BorderSide(color: AppTheme.borderColorOf(context)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: Text(
                     'Done',
@@ -1150,17 +1336,23 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: isCancelled ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.12) : AppTheme.accentDanger.withValues(alpha: 0.12),
+              color: isCancelled
+                  ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.12)
+                  : AppTheme.accentDanger.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isCancelled ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.25) : AppTheme.accentDanger.withValues(alpha: 0.25),
+                color: isCancelled
+                    ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.25)
+                    : AppTheme.accentDanger.withValues(alpha: 0.25),
               ),
             ),
             child: Center(
               child: Icon(
                 isCancelled ? Icons.close_rounded : Icons.error_outline_rounded,
                 size: 26,
-                color: isCancelled ? AppTheme.textSecondaryOf(context) : AppTheme.accentDanger,
+                color: isCancelled
+                    ? AppTheme.textSecondaryOf(context)
+                    : AppTheme.accentDanger,
               ),
             ),
           ),
@@ -1176,8 +1368,15 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            _statusMessage.isNotEmpty ? _statusMessage : (isCancelled ? 'Transfer was cancelled.' : 'Could not receive file.'),
-            style: TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context)),
+            _statusMessage.isNotEmpty
+                ? _statusMessage
+                : (isCancelled
+                      ? 'Transfer was cancelled.'
+                      : 'Could not receive file.'),
+            style: TextStyle(
+              fontSize: 13,
+              color: AppTheme.textSecondaryOf(context),
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 20),
@@ -1186,12 +1385,24 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               _stopReceiving(resetPhase: true);
               _startUnifiedReceiver();
             },
-            icon: const Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
-            label: const Text('Start Over', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+            icon: const Icon(
+              Icons.refresh_rounded,
+              size: 16,
+              color: Colors.white,
+            ),
+            label: const Text(
+              'Start Over',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentPrimary,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
           ),
         ],
@@ -1221,9 +1432,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               color: AppTheme.accentPrimary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Center(
-              child: AppFileIcon(size: 28),
-            ),
+            child: const Center(child: AppFileIcon(size: 28)),
           ),
           const SizedBox(height: 14),
           Text(
@@ -1241,8 +1450,13 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
           Text(
             _currentPeerName != null
                 ? 'From $_currentPeerName'
-                : (fileSize > 0 ? 'Receiving (${formatBytes(fileSize)})...' : 'Receiving file...'),
-            style: TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context)),
+                : (fileSize > 0
+                      ? 'Receiving (${formatBytes(fileSize)})...'
+                      : 'Receiving file...'),
+            style: TextStyle(
+              fontSize: 13,
+              color: AppTheme.textSecondaryOf(context),
+            ),
             textAlign: TextAlign.center,
           ),
           if (_selectedPathBadge != null) ...[
@@ -1259,7 +1473,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 value: _progress,
                 minHeight: 8,
                 backgroundColor: AppTheme.bgSidebarOf(context),
-                valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.accentPrimary),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppTheme.accentPrimary,
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -1267,14 +1483,20 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
               children: [
                 Text(
                   '${(_progress! * 100).toStringAsFixed(1)}% • ${formatBytes(_transferredBytes ?? 0)} / ${formatBytes(_totalBytes ?? 0)}',
-                  style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                  style: TextStyle(
+                    color: AppTheme.textSecondaryOf(context),
+                    fontSize: 12,
+                  ),
                 ),
                 if (_speedText != null) ...[
                   const Spacer(),
                   Flexible(
                     child: Text(
                       '$_speedText${_etaText != null && _etaText!.isNotEmpty ? " • $_etaText" : ""}',
-                      style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                      style: TextStyle(
+                        color: AppTheme.textSecondaryOf(context),
+                        fontSize: 12,
+                      ),
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.end,
                     ),
@@ -1289,12 +1511,20 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 const SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accentPrimary),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppTheme.accentPrimary,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  _statusMessage.isNotEmpty ? _statusMessage : 'Connecting to sender...',
-                  style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                  _statusMessage.isNotEmpty
+                      ? _statusMessage
+                      : 'Connecting to sender...',
+                  style: TextStyle(
+                    color: AppTheme.textSecondaryOf(context),
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
@@ -1315,7 +1545,9 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: AppTheme.borderColorOf(context)),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: Text(
               'Cancel Transfer',
@@ -1334,13 +1566,24 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
   @override
   Widget build(BuildContext context) {
     final isSuccess = _phase == TransferUiPhase.succeeded;
-    final isInterrupted = _phase == TransferUiPhase.failed || _phase == TransferUiPhase.cancelled;
-    final isTransferring = _phase == TransferUiPhase.transferring || (_phase == TransferUiPhase.connecting && _currentFileName != null) || (_progress != null && !isSuccess);
+    final isInterrupted =
+        _phase == TransferUiPhase.failed || _phase == TransferUiPhase.cancelled;
+    final isTransferring =
+        _phase == TransferUiPhase.transferring ||
+        (_phase == TransferUiPhase.connecting && _currentFileName != null) ||
+        (_progress != null && !isSuccess);
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: const Text('Plenum', style: TextStyle(fontWeight: FontWeight.w900, color: AppTheme.accentPrimary, letterSpacing: -0.5)),
+        title: const Text(
+          'Plenum',
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            color: AppTheme.accentPrimary,
+            letterSpacing: -0.5,
+          ),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.settings),
@@ -1350,7 +1593,7 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                 MaterialPageRoute(builder: (context) => const SettingsScreen()),
               );
             },
-          )
+          ),
         ],
       ),
       body: SafeArea(
@@ -1375,15 +1618,16 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                       Center(
                         child: GestureDetector(
                           onTap: _isListening ? null : _startUnifiedReceiver,
-                          child: AnimatedRadar(
-                            isListening: _isListening,
-                          ),
+                          child: AnimatedRadar(isListening: _isListening),
                         ),
                       ),
                       const SizedBox(height: 16),
                       Text(
                         _statusMessage,
-                        style: TextStyle(fontSize: 15, color: AppTheme.textSecondaryOf(context)),
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: AppTheme.textSecondaryOf(context),
+                        ),
                         textAlign: TextAlign.center,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -1397,8 +1641,15 @@ class _ReceiveScreenState extends State<ReceiveScreen> {
                               visualDensity: VisualDensity.compact,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            icon: const Icon(Icons.stop_circle, color: AppTheme.accentPrimary, size: 18),
-                            label: const Text('Stop Receiving', style: TextStyle(color: AppTheme.accentPrimary)),
+                            icon: const Icon(
+                              Icons.stop_circle,
+                              color: AppTheme.accentPrimary,
+                              size: 18,
+                            ),
+                            label: const Text(
+                              'Stop Receiving',
+                              style: TextStyle(color: AppTheme.accentPrimary),
+                            ),
                           ),
                         ),
                       ],

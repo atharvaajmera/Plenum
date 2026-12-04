@@ -6,11 +6,7 @@ class AppFileIcon extends StatelessWidget {
   final double size;
   final Color? color;
 
-  const AppFileIcon({
-    super.key,
-    this.size = 20,
-    this.color,
-  });
+  const AppFileIcon({super.key, this.size = 20, this.color});
 
   static const String _svgString = '''
 <svg viewBox="0 0 28 32" xmlns="http://www.w3.org/2000/svg">
@@ -38,11 +34,7 @@ class AppFolderIcon extends StatelessWidget {
   final double size;
   final Color? color;
 
-  const AppFolderIcon({
-    super.key,
-    this.size = 20,
-    this.color,
-  });
+  const AppFolderIcon({super.key, this.size = 20, this.color});
 
   static const String _svgString = '''
 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -66,11 +58,7 @@ class AppCodeIcon extends StatelessWidget {
   final double size;
   final Color? color;
 
-  const AppCodeIcon({
-    super.key,
-    this.size = 20,
-    this.color,
-  });
+  const AppCodeIcon({super.key, this.size = 20, this.color});
 
   static const String _svgString = '''
 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

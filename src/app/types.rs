@@ -178,37 +178,37 @@ impl UnifiedSharePayload {
         if self.port > 0 {
             query.push_str(&format!("&p={}", self.port));
         }
-        if let Some(pin) = &self.pin {
-            if !pin.trim().is_empty() {
-                query.push_str(&format!(
-                    "&pin={}",
-                    url::form_urlencoded::byte_serialize(pin.trim().as_bytes()).collect::<String>()
-                ));
-            }
+        if let Some(pin) = &self.pin
+            && !pin.trim().is_empty()
+        {
+            query.push_str(&format!(
+                "&pin={}",
+                url::form_urlencoded::byte_serialize(pin.trim().as_bytes()).collect::<String>()
+            ));
         }
-        if let Some(peer_id) = &self.peer_id {
-            if !peer_id.trim().is_empty() {
-                query.push_str(&format!(
-                    "&id={}",
-                    url::form_urlencoded::byte_serialize(peer_id.trim().as_bytes()).collect::<String>()
-                ));
-            }
+        if let Some(peer_id) = &self.peer_id
+            && !peer_id.trim().is_empty()
+        {
+            query.push_str(&format!(
+                "&id={}",
+                url::form_urlencoded::byte_serialize(peer_id.trim().as_bytes()).collect::<String>()
+            ));
         }
-        if let Some(name) = &self.device_name {
-            if !name.trim().is_empty() {
-                query.push_str(&format!(
-                    "&n={}",
-                    url::form_urlencoded::byte_serialize(name.trim().as_bytes()).collect::<String>()
-                ));
-            }
+        if let Some(name) = &self.device_name
+            && !name.trim().is_empty()
+        {
+            query.push_str(&format!(
+                "&n={}",
+                url::form_urlencoded::byte_serialize(name.trim().as_bytes()).collect::<String>()
+            ));
         }
-        if let Some(pk) = &self.public_key {
-            if !pk.trim().is_empty() {
-                query.push_str(&format!(
-                    "&pk={}",
-                    url::form_urlencoded::byte_serialize(pk.trim().as_bytes()).collect::<String>()
-                ));
-            }
+        if let Some(pk) = &self.public_key
+            && !pk.trim().is_empty()
+        {
+            query.push_str(&format!(
+                "&pk={}",
+                url::form_urlencoded::byte_serialize(pk.trim().as_bytes()).collect::<String>()
+            ));
         }
         if let Some(token) = &self.qr_secret {
             query.push_str(&format!(

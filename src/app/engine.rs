@@ -11,13 +11,13 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::app::error::AppError;
+use crate::app::packaging::{PreparedPayload, prepare_payload};
 use crate::app::types::{
     AcceptDecision, BenchmarkEvent, BenchmarkIterationSummary, BenchmarkRequest, BenchmarkSummary,
     ConnectionState, CorePermissions, EventSink, LogLevel, PermissionKind, PlenumEvent,
     ReceiveUnifiedRequest, SelectedPath, SendUnifiedRequest, SessionControl, TransferDirection,
     TransferEvent, TransferMode, TransferSummary,
 };
-use crate::app::packaging::{prepare_payload, PreparedPayload};
 use crate::discovery::PairingToken;
 use crate::flow::{ReceiverWindow, SenderWindow};
 use crate::protocol::{Packet, PacketType, encode_packet, parse_packet};
@@ -148,6 +148,7 @@ impl PlenumCore {
         self.control.clone()
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn send_file_remote<S: EventSink>(
         &mut self,
         relay_server_url: String,
@@ -163,12 +164,7 @@ impl PlenumCore {
     ) -> Result<TransferSummary, AppError> {
         let mut transfer_options = options.clone();
         transfer_options.chunk_size = transfer_options.chunk_size.min(RTC_MAX_CHUNK_SIZE);
-        ensure_turn_server(
-            &mut ice_servers,
-            &relay_server_url,
-            &my_peer_id,
-            sink,
-        );
+        ensure_turn_server(&mut ice_servers, &relay_server_url, &my_peer_id, sink);
 
         let first = self.send_file_remote_attempt(
             &relay_server_url,
@@ -214,6 +210,7 @@ impl PlenumCore {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn send_file_remote_attempt<S: EventSink>(
         &mut self,
         relay_server_url: &str,
@@ -248,16 +245,17 @@ impl PlenumCore {
             self.control.cancel_flag(),
         )
         .map_err(|error| rtc_connect_error(error, TransferDirection::Send, sink))?;
-        let mut transport: Box<dyn Transport + Send> = if let Some((public_key, token)) = qr_security {
-            Box::new(SecureTransport::connect_with_qr(
-                transport,
-                None,
-                Some(public_key),
-                Some(token),
-            )?)
-        } else {
-            Box::new(transport)
-        };
+        let mut transport: Box<dyn Transport + Send> =
+            if let Some((public_key, token)) = qr_security {
+                Box::new(SecureTransport::connect_with_qr(
+                    transport,
+                    None,
+                    Some(public_key),
+                    Some(token),
+                )?)
+            } else {
+                Box::new(transport)
+            };
 
         sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
             direction: TransferDirection::Send,
@@ -291,7 +289,9 @@ impl PlenumCore {
         let file_name = payload.file_name().to_string();
 
         let pinned_key = request.payload.public_key.as_deref().and_then(hex_decode);
-        let qr_security = pinned_key.as_ref().zip(request.payload.qr_secret.as_deref());
+        let qr_security = pinned_key
+            .as_ref()
+            .zip(request.payload.qr_secret.as_deref());
         let mut lan_connected_transport: Option<(SecureTransport<TcpTransport>, String)> = None;
 
         // Check for LAN endpoints if available
@@ -420,10 +420,11 @@ impl PlenumCore {
                 peer: Some(peer_addr.clone()),
             }));
 
-            if !transport.is_pairing_authenticated() && request.options.require_verification {
-                if let Some(sas) = transport.sas_code() {
-                    sink.emit(PlenumEvent::Transfer(TransferEvent::VerificationCode(sas)));
-                }
+            if !transport.is_pairing_authenticated()
+                && request.options.require_verification
+                && let Some(sas) = transport.sas_code()
+            {
+                sink.emit(PlenumEvent::Transfer(TransferEvent::VerificationCode(sas)));
             }
 
             let send_result = run_send_transfer(
@@ -484,6 +485,7 @@ impl PlenumCore {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn receive_file_remote<S: EventSink>(
         &mut self,
         output_dir: PathBuf,
@@ -500,12 +502,7 @@ impl PlenumCore {
     ) -> Result<TransferSummary, AppError> {
         let mut transfer_options = options.clone();
         transfer_options.chunk_size = transfer_options.chunk_size.min(RTC_MAX_CHUNK_SIZE);
-        ensure_turn_server(
-            &mut ice_servers,
-            &relay_server_url,
-            &my_peer_id,
-            sink,
-        );
+        ensure_turn_server(&mut ice_servers, &relay_server_url, &my_peer_id, sink);
 
         let first = self.receive_file_remote_attempt(
             &output_dir,
@@ -553,6 +550,7 @@ impl PlenumCore {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn receive_file_remote_attempt<S: EventSink>(
         &mut self,
         output_dir: &Path,
@@ -656,24 +654,31 @@ impl PlenumCore {
         let lan_qr_secret = qr_secret.clone();
 
         let lan_thread = thread::spawn(move || {
-            while !lan_cancel_clone.load(Ordering::Relaxed) && !control_cancel_lan.load(Ordering::Relaxed) {
+            while !lan_cancel_clone.load(Ordering::Relaxed)
+                && !control_cancel_lan.load(Ordering::Relaxed)
+            {
                 match listener.accept() {
                     Ok((stream, addr)) => {
                         let _ = stream.set_nonblocking(false);
                         let peer_str = addr.to_string();
-                        if let Ok(tcp) = TcpTransport::from_stream(stream) {
-                            if let Ok(sec) = SecureTransport::accept_with_qr(
+                        if let Ok(tcp) = TcpTransport::from_stream(stream)
+                            && let Ok(sec) = SecureTransport::accept_with_qr(
                                 tcp,
                                 require_pin.then_some(expected_pin.as_str()),
                                 Some(&identity_secret),
                                 Some(&lan_qr_secret),
-                            ) {
-                                let _ = tx_lan.send(IncomingUnified::Local(Box::new(sec), peer_str));
-                                break;
-                            }
+                            )
+                        {
+                            let _ = tx_lan.send(IncomingUnified::Local(Box::new(sec), peer_str));
+                            break;
                         }
                     }
-                    Err(ref e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                    Err(ref e)
+                        if matches!(
+                            e.kind(),
+                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                        ) =>
+                    {
                         thread::sleep(Duration::from_millis(25));
                     }
                     Err(_) => break,
@@ -717,7 +722,10 @@ impl PlenumCore {
             let ctrl = control_cancel_rtc.clone();
 
             let watcher = thread::spawn(move || {
-                while !rc.load(Ordering::Relaxed) && !ctrl.load(Ordering::Relaxed) && !cc.load(Ordering::Relaxed) {
+                while !rc.load(Ordering::Relaxed)
+                    && !ctrl.load(Ordering::Relaxed)
+                    && !cc.load(Ordering::Relaxed)
+                {
                     thread::sleep(Duration::from_millis(50));
                 }
                 cc.store(true, Ordering::Relaxed);
@@ -810,7 +818,9 @@ impl PlenumCore {
             IncomingUnified::Local(mut transport, peer) => {
                 sink.emit(PlenumEvent::Transfer(TransferEvent::PathSelected {
                     direction: TransferDirection::Receive,
-                    path: SelectedPath::Local { address: peer.clone() },
+                    path: SelectedPath::Local {
+                        address: peer.clone(),
+                    },
                     description: format!("Local network direct connection ({})", peer),
                 }));
                 sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
@@ -818,10 +828,11 @@ impl PlenumCore {
                     state: ConnectionState::Connected,
                     peer: Some(peer.clone()),
                 }));
-                if !transport.is_pairing_authenticated() && request.options.require_verification {
-                    if let Some(sas) = transport.sas_code() {
-                        sink.emit(PlenumEvent::Transfer(TransferEvent::VerificationCode(sas)));
-                    }
+                if !transport.is_pairing_authenticated()
+                    && request.options.require_verification
+                    && let Some(sas) = transport.sas_code()
+                {
+                    sink.emit(PlenumEvent::Transfer(TransferEvent::VerificationCode(sas)));
                 }
                 let res = run_receive_transfer(
                     &mut transport,
@@ -851,7 +862,9 @@ impl PlenumCore {
                                 room_code: request.session_id.clone(),
                                 is_relayed: false,
                             },
-                            description: "Reconnecting over WebRTC; determining direct or relay connection".to_string(),
+                            description:
+                                "Reconnecting over WebRTC; determining direct or relay connection"
+                                    .to_string(),
                         }));
                         self.receive_file_remote(
                             request.output_dir,
@@ -881,7 +894,10 @@ impl PlenumCore {
                         room_code: room.clone(),
                         is_relayed: relayed,
                     },
-                    description: format!("WebRTC connection ({})", if relayed { "relay" } else { "direct" }),
+                    description: format!(
+                        "WebRTC connection ({})",
+                        if relayed { "relay" } else { "direct" }
+                    ),
                 }));
                 sink.emit(PlenumEvent::Transfer(TransferEvent::StateChanged {
                     direction: TransferDirection::Receive,
@@ -903,8 +919,6 @@ impl PlenumCore {
             }
         }
     }
-
-
 
     pub fn benchmark<S: EventSink>(
         &mut self,
@@ -1013,13 +1027,11 @@ impl PlenumCore {
 
         let summary = BenchmarkSummary {
             size_mb: request.size_mb,
-            average_throughput_mib_s: total_secs
-                .is_normal()
-                .then_some(
-                    (size_bytes as f64 / (1024.0 * 1024.0))
-                        / (total_secs / request.iterations as f64),
-                )
-                .unwrap_or(0.0),
+            average_throughput_mib_s: if total_secs.is_normal() {
+                (size_bytes as f64 / (1024.0 * 1024.0)) / (total_secs / request.iterations as f64)
+            } else {
+                0.0
+            },
             iterations,
         };
         sink.emit(PlenumEvent::Benchmark(BenchmarkEvent::Completed(
@@ -1027,7 +1039,6 @@ impl PlenumCore {
         )));
         Ok(summary)
     }
-
 }
 
 fn validate_send_unified_request(request: &SendUnifiedRequest) -> Result<(), AppError> {
@@ -1042,20 +1053,24 @@ fn validate_send_unified_request(request: &SendUnifiedRequest) -> Result<(), App
         request.connect_timeout_secs,
     )?;
     validate_transfer_options(&request.options)?;
-    if request.payload.public_key.as_deref().is_some_and(|pk| hex_decode(pk).is_none()) {
+    if request
+        .payload
+        .public_key
+        .as_deref()
+        .is_some_and(|pk| hex_decode(pk).is_none())
+    {
         return Err(AppError::InvalidRequest(
             "Invalid receiver public key in QR payload".into(),
         ));
     }
-    if let Some(token) = &request.payload.qr_secret {
-        if token.len() != 64
+    if let Some(token) = &request.payload.qr_secret
+        && (token.len() != 64
             || !token.bytes().all(|b| b.is_ascii_hexdigit())
-            || request.payload.public_key.is_none()
-        {
-            return Err(AppError::InvalidRequest(
-                "QR authentication requires a valid session token and receiver public key".into(),
-            ));
-        }
+            || request.payload.public_key.is_none())
+    {
+        return Err(AppError::InvalidRequest(
+            "QR authentication requires a valid session token and receiver public key".into(),
+        ));
     }
     Ok(())
 }
@@ -1297,6 +1312,7 @@ fn save_receive_failure_checkpoint(
     checkpoint_path.is_some_and(|path| checkpoint.save(path).is_ok())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_send_transfer<T: Transport, S: EventSink>(
     transport: &mut T,
     sink: &mut S,
@@ -1426,6 +1442,7 @@ fn run_send_transfer<T: Transport, S: EventSink>(
 }
 
 // Legacy send path: sliding window with per-packet ACKs and retransmits.
+#[allow(clippy::too_many_arguments)]
 fn run_windowed_send_loop<T: Transport, S: EventSink>(
     transport: &mut T,
     sink: &mut S,
@@ -1489,22 +1506,18 @@ fn run_windowed_send_loop<T: Transport, S: EventSink>(
             made_progress = true;
         }
 
-        loop {
-            let Some(frame) = transport.recv().map_err(|error| {
-                let error = AppError::from(error);
-                emit_sender_failure(
-                    sink,
-                    &error,
-                    bytes_sent,
-                    bytes_acked,
-                    *sequence_no,
-                    last_inbound,
-                );
-                error
-            })?
-            else {
-                break;
-            };
+        while let Some(frame) = transport.recv().map_err(|error| {
+            let error = AppError::from(error);
+            emit_sender_failure(
+                sink,
+                &error,
+                bytes_sent,
+                bytes_acked,
+                *sequence_no,
+                last_inbound,
+            );
+            error
+        })? {
             made_progress = true;
             last_inbound = Instant::now();
             let ctrl_packet = parse_packet(&frame)?;
@@ -1656,8 +1669,7 @@ fn run_streaming_send_loop<T: Transport, S: EventSink>(
     let chunk_size = options.chunk_size;
     let configured_window = (chunk_size as u64).saturating_mul(options.window_size as u64);
     let max_in_flight = configured_window
-        .max(STREAM_ACK_INTERVAL_BYTES)
-        .min(STREAM_MAX_IN_FLIGHT_BYTES)
+        .clamp(STREAM_ACK_INTERVAL_BYTES, STREAM_MAX_IN_FLIGHT_BYTES)
         .max(chunk_size as u64);
     let mut buffer = vec![0u8; chunk_size];
     let mut ack_sizes = BTreeMap::<u32, usize>::new();
@@ -1893,10 +1905,9 @@ fn run_streaming_send_loop<T: Transport, S: EventSink>(
                 last_finish_sent = Instant::now();
                 if let Ok(bytes) =
                     encode_packet(&Packet::new(PacketType::Finish, sequence_no, Vec::new()))
+                    && transport.send(&bytes).is_ok()
                 {
-                    if transport.send(&bytes).is_ok() {
-                        made_progress = true;
-                    }
+                    made_progress = true;
                 }
             }
             if last_inbound.elapsed() >= SEND_STALL_TIMEOUT {
@@ -1953,6 +1964,7 @@ fn run_streaming_send_loop<T: Transport, S: EventSink>(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_receive_transfer<T: Transport, S: EventSink>(
     transport: &mut T,
     sink: &mut S,
@@ -1985,8 +1997,10 @@ fn run_receive_transfer<T: Transport, S: EventSink>(
     // guarantees happens before the first Data packet of the transfer.
     let mut stream_offered = false;
     let mut streaming = false;
-    let stream_ack_interval = STREAM_ACK_INTERVAL_BYTES
-        .min(((options.chunk_size as u64).saturating_mul(options.window_size as u64) / 2).max(options.chunk_size as u64));
+    let stream_ack_interval = STREAM_ACK_INTERVAL_BYTES.min(
+        ((options.chunk_size as u64).saturating_mul(options.window_size as u64) / 2)
+            .max(options.chunk_size as u64),
+    );
     let mut bytes_since_stream_ack = 0u64;
     let mut finish_received = false;
 
@@ -2344,13 +2358,11 @@ fn run_receive_transfer<T: Transport, S: EventSink>(
                                 receiver.next_expected().saturating_sub(1),
                                 Vec::new(),
                             );
-                            if let Ok(bytes) = encode_packet(&ack_packet) {
-                                if let Err(e) = transport.send(&bytes) {
-                                    if bytes_received < file_size {
+                            if let Ok(bytes) = encode_packet(&ack_packet)
+                                && let Err(e) = transport.send(&bytes)
+                                    && bytes_received < file_size {
                                         receive_try!(Err(e));
                                     }
-                                }
-                            }
                         }
                     }
 
@@ -2464,10 +2476,10 @@ fn run_receive_transfer<T: Transport, S: EventSink>(
                     return Err(AppError::Rejected(rejection_message(&reason)));
                 }
             }
-            PacketType::Resume => {
+            PacketType::Resume
                 // Sender's confirmation of the streaming-mode offer. Anything
                 // else in a mid-transfer Resume is ignored, as it always was.
-                if stream_offered && !streaming && packet.payload == STREAM_MODE_MAGIC {
+                if stream_offered && !streaming && packet.payload == STREAM_MODE_MAGIC => {
                     streaming = true;
                     sink.emit(PlenumEvent::Log {
                         level: LogLevel::Info,
@@ -2475,7 +2487,6 @@ fn run_receive_transfer<T: Transport, S: EventSink>(
                             .to_string(),
                     });
                 }
-            }
             _ => {}
         }
     }
@@ -2729,7 +2740,10 @@ fn ensure_turn_server_cancellable<S: EventSink>(
         ),
         None => crate::rtc::turn::fetch_turn_credentials_blocking(relay_server_url, my_peer_id),
     };
-    if cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Relaxed)) {
+    if cancel
+        .as_ref()
+        .is_some_and(|flag| flag.load(Ordering::Relaxed))
+    {
         return;
     }
     match server {

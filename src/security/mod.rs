@@ -22,27 +22,25 @@ pub mod store;
 pub use cipher::{EncryptedFrame, SessionCipher, SessionKey};
 pub use error::SecurityError;
 pub use identity::DeviceIdentity;
-pub use keystore::{default_keystore, KeystoreProvider, MockKeystore, PassphraseKeystore};
 #[cfg(windows)]
 pub use keystore::WindowsKeystore;
+pub use keystore::{KeystoreProvider, MockKeystore, PassphraseKeystore, default_keystore};
 pub use pairing::{
-    build_pairing_transcript, commit_paired_device, compute_confirm_mac,
-    compute_ephemeral_shared_secret, derive_discovery_key, derive_pairing_secret, derive_sas,
-    execute_pairing_display_qr, execute_pairing_scan_qr, generate_discovery_token,
-    verify_discovery_token, PairingConfirm, PairingQrPayload, PairingRequest, PairingResponse,
-    PairingSuccess, DISCOVERY_EPOCH_SECONDS, DOMAIN_PAIRING_REQ, DOMAIN_PAIRING_RESP,
-    LABEL_CONFIRM_MAC, LABEL_DISCOVERY_TOKEN, LABEL_PAIRING_SECRET, LABEL_SAS,
-    PAIRING_TRANSCRIPT_LEN,
+    DISCOVERY_EPOCH_SECONDS, DOMAIN_PAIRING_REQ, DOMAIN_PAIRING_RESP, LABEL_CONFIRM_MAC,
+    LABEL_DISCOVERY_TOKEN, LABEL_PAIRING_SECRET, LABEL_SAS, PAIRING_TRANSCRIPT_LEN, PairingConfirm,
+    PairingQrPayload, PairingRequest, PairingResponse, PairingSuccess, build_pairing_transcript,
+    commit_paired_device, compute_confirm_mac, compute_ephemeral_shared_secret,
+    derive_discovery_key, derive_pairing_secret, derive_sas, execute_pairing_display_qr,
+    execute_pairing_scan_qr, generate_discovery_token, verify_discovery_token,
 };
 pub use policy::{
-    atomic_non_replacing_move, create_temp_part_file, validate_filename, PeerBadge, PolicyConfig,
-    PolicyDecision, PolicyEngine, DEFAULT_MAX_AUTO_ACCEPT_SIZE, DEFAULT_MAX_GLOBAL_BYTES_PER_HOUR,
-    DEFAULT_MAX_TRANSFERS_PER_MIN, PREFLIGHT_SAFETY_MARGIN_BYTES,
+    DEFAULT_MAX_AUTO_ACCEPT_SIZE, DEFAULT_MAX_GLOBAL_BYTES_PER_HOUR, DEFAULT_MAX_TRANSFERS_PER_MIN,
+    PREFLIGHT_SAFETY_MARGIN_BYTES, PeerBadge, PolicyConfig, PolicyDecision, PolicyEngine,
+    atomic_non_replacing_move, create_temp_part_file, validate_filename,
 };
 pub use replay::ReplayProtector;
 pub use session::SessionId;
 pub use store::{
-    list_quarantined_files, CleartextHeader, RevokedTombstone, TrustDeviceRecord, TrustState,
-    TrustStore, TrustStorePayload, STORE_FORMAT_VERSION, STORE_MAGIC,
+    CleartextHeader, RevokedTombstone, STORE_FORMAT_VERSION, STORE_MAGIC, TrustDeviceRecord,
+    TrustState, TrustStore, TrustStorePayload, list_quarantined_files,
 };
-

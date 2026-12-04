@@ -91,7 +91,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
     let (outbound_tx, mut outbound_rx) = mpsc::unbounded_channel::<Message>();
 
     // Task that drains the outbound channel into the actual socket sender half.
-    let mut send_task = tokio::spawn(async move {
+    let send_task = tokio::spawn(async move {
         while let Some(msg) = outbound_rx.recv().await {
             if ws_sender.send(msg).await.is_err() {
                 break;
@@ -234,7 +234,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>) {
     }
 
     send_task.abort();
-    let _ = &mut send_task;
+    drop(send_task);
 }
 
 fn send_error(
@@ -360,10 +360,7 @@ async fn route_signals(state: &Arc<AppState>, signals: Vec<RoutedSignal>) {
             signal_label(&signal.message),
             signal.recipient_peer_id
         );
-        let handle = state
-            .lock_peers()
-            .get(&signal.recipient_peer_id)
-            .cloned();
+        let handle = state.lock_peers().get(&signal.recipient_peer_id).cloned();
 
         match handle {
             Some(handle) => {

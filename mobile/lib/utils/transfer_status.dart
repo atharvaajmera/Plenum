@@ -68,7 +68,8 @@ const Set<String> _transferFailureMessages = {
 };
 
 // bool flag if the error is in these categories
-bool isTransferFailure(String status) => _transferFailureMessages.contains(status);
+bool isTransferFailure(String status) =>
+    _transferFailureMessages.contains(status);
 
 // arbitary errors
 String friendlyError(Object? error) {

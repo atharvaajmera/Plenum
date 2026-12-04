@@ -55,7 +55,10 @@ class TransferMetricsState {
     }
 
     final remainingBytes = max(0, totalBytes - currentTransferredBytes);
-    final sessionTransferredBytes = max(0, currentTransferredBytes - resumedBytes);
+    final sessionTransferredBytes = max(
+      0,
+      currentTransferredBytes - resumedBytes,
+    );
 
     int? etaSeconds;
     if (smoothedBytesPerSecond != null && smoothedBytesPerSecond! > 0) {

@@ -79,13 +79,14 @@ class _SendScreenState extends State<SendScreen> {
   final TextEditingController _roomCodeController = TextEditingController();
   bool _isConnectingRemote = false;
   String? _sessionToken;
+
   /// Ownership token for the currently-held [TransferLock], if any.
   Object? _lockToken;
   StreamSubscription<String>? _transferSub;
   bool _transferActive = false;
   bool _showSuccess = false;
   Timer? _autoResetTimer;
-  
+
   QrPayload? _lastConnectedPayload;
   String? _lastConnectedRoomCode;
   String? _lastPeerName;
@@ -101,7 +102,9 @@ class _SendScreenState extends State<SendScreen> {
   @override
   void initState() {
     super.initState();
-    _shareIntentSub = ShareIntentHandler.getSharingStream().listen(_handleIncomingSharedFiles);
+    _shareIntentSub = ShareIntentHandler.getSharingStream().listen(
+      _handleIncomingSharedFiles,
+    );
     ShareIntentHandler.getInitialSharing().then((files) {
       if (files.isNotEmpty && mounted) {
         _handleIncomingSharedFiles(files);
@@ -114,7 +117,9 @@ class _SendScreenState extends State<SendScreen> {
     if (!mounted || files.isEmpty) return;
     if (_transferActive) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Cannot add files while a transfer is in progress')),
+        const SnackBar(
+          content: Text('Cannot add files while a transfer is in progress'),
+        ),
       );
       return;
     }
@@ -124,12 +129,14 @@ class _SendScreenState extends State<SendScreen> {
     setState(() {
       for (final f in files) {
         if (!_selectedItems.any((item) => item.path == f.path)) {
-          _selectedItems.add(SelectedTransferItem(
-            path: f.path,
-            name: f.name,
-            size: f.size,
-            isDirectory: false,
-          ));
+          _selectedItems.add(
+            SelectedTransferItem(
+              path: f.path,
+              name: f.name,
+              size: f.size,
+              isDirectory: false,
+            ),
+          );
         }
       }
     });
@@ -254,7 +261,6 @@ class _SendScreenState extends State<SendScreen> {
     });
   }
 
-
   Future<void> _pickFiles() async {
     try {
       if (!_transferActive && _selectedItems.isEmpty) {
@@ -264,13 +270,16 @@ class _SendScreenState extends State<SendScreen> {
       if (result != null && result.files.isNotEmpty) {
         setState(() {
           for (final f in result.files) {
-            if (f.path != null && !_selectedItems.any((item) => item.path == f.path)) {
-              _selectedItems.add(SelectedTransferItem(
-                path: f.path!,
-                name: f.name,
-                size: f.size,
-                isDirectory: false,
-              ));
+            if (f.path != null &&
+                !_selectedItems.any((item) => item.path == f.path)) {
+              _selectedItems.add(
+                SelectedTransferItem(
+                  path: f.path!,
+                  name: f.name,
+                  size: f.size,
+                  isDirectory: false,
+                ),
+              );
             }
           }
         });
@@ -285,15 +294,22 @@ class _SendScreenState extends State<SendScreen> {
       final folderPath = await FilePicker.getDirectoryPath();
       if (folderPath != null && folderPath.isNotEmpty) {
         if (!_selectedItems.any((item) => item.path == folderPath)) {
-          final dirName = folderPath.split(RegExp(r'[\\/]')).where((s) => s.isNotEmpty).lastOrNull ?? folderPath;
+          final dirName =
+              folderPath
+                  .split(RegExp(r'[\\/]'))
+                  .where((s) => s.isNotEmpty)
+                  .lastOrNull ??
+              folderPath;
           final size = _computeDirectorySize(folderPath);
           setState(() {
-            _selectedItems.add(SelectedTransferItem(
-              path: folderPath,
-              name: dirName,
-              size: size,
-              isDirectory: true,
-            ));
+            _selectedItems.add(
+              SelectedTransferItem(
+                path: folderPath,
+                name: dirName,
+                size: size,
+                isDirectory: true,
+              ),
+            );
           });
         }
       }
@@ -372,7 +388,9 @@ class _SendScreenState extends State<SendScreen> {
       }
       if (trans['ConnectionEstablished'] != null) {
         setState(() {
-          _activePathBadge = formatTransferMode(trans['ConnectionEstablished']['mode']);
+          _activePathBadge = formatTransferMode(
+            trans['ConnectionEstablished']['mode'],
+          );
         });
       }
       if (trans['StateChanged'] != null) {
@@ -409,7 +427,8 @@ class _SendScreenState extends State<SendScreen> {
         setState(() {
           _terminalEventReceived = true;
           _phase = TransferUiPhase.cancelled;
-          _transferStatus = 'Transfer cancelled\nThe partial file can be resumed later.';
+          _transferStatus =
+              'Transfer cancelled\nThe partial file can be resumed later.';
           _isConnectingRemote = false;
           _transferActive = false;
         });
@@ -420,7 +439,8 @@ class _SendScreenState extends State<SendScreen> {
           _terminalEventReceived = true;
           _phase = TransferUiPhase.failed;
           _transferStatus = switch (reason) {
-            'pin_rejected' => 'Wrong pairing code — check the code on the receiver\'s screen',
+            'pin_rejected' =>
+              'Wrong pairing code — check the code on the receiver\'s screen',
             'cancelled' => 'The receiver cancelled the transfer',
             _ => 'The receiver declined the transfer',
           };
@@ -465,13 +485,17 @@ class _SendScreenState extends State<SendScreen> {
         setState(() {
           _phase = TransferUiPhase.transferring;
           final resumedBytes = trans['Resumed']['resumed_bytes'] ?? 0;
-          final percent = _totalBytes != null && _totalBytes! > 0 ? (resumedBytes / _totalBytes! * 100).toStringAsFixed(1) : '0';
+          final percent = _totalBytes != null && _totalBytes! > 0
+              ? (resumedBytes / _totalBytes! * 100).toStringAsFixed(1)
+              : '0';
           _transferStatus = 'Resuming from $percent%...';
         });
       } else if (trans['Progress'] != null) {
         if (_terminalEventReceived) return;
-        final currentTransferred = trans['Progress']['transferred_bytes'] as int? ?? 0;
-        final total = trans['Progress']['total_bytes'] as int? ?? _totalBytes ?? 0;
+        final currentTransferred =
+            trans['Progress']['transferred_bytes'] as int? ?? 0;
+        final total =
+            trans['Progress']['total_bytes'] as int? ?? _totalBytes ?? 0;
         setState(() {
           _phase = TransferUiPhase.transferring;
           _transferredBytes = currentTransferred;
@@ -493,15 +517,18 @@ class _SendScreenState extends State<SendScreen> {
         _terminalEventReceived = true;
         final summary = trans['Completed'];
         final settings = context.read<SettingsService>();
-        final peerName = summary['peer_name'] ??
+        final peerName =
+            summary['peer_name'] ??
             summary['peer'] ??
             _currentTransferPeerName ??
             'Unknown device';
         final elapsedMs = summary['elapsed_ms'];
         final mode = formatTransferMode(summary['mode']);
         _activePathBadge = mode;
-        final resumedBytes = summary['resumed_bytes'] as int? ?? _resumeBaselineBytes ?? 0;
-        final totalBytes = summary['total_bytes'] as int? ?? _selectedFileSize ?? 0;
+        final resumedBytes =
+            summary['resumed_bytes'] as int? ?? _resumeBaselineBytes ?? 0;
+        final totalBytes =
+            summary['total_bytes'] as int? ?? _selectedFileSize ?? 0;
         final sessionBytes = max(0, totalBytes - resumedBytes);
         settings.addTransferHistory({
           'direction': 'send',
@@ -519,16 +546,19 @@ class _SendScreenState extends State<SendScreen> {
           _phase = TransferUiPhase.succeeded;
           _transferStatus = elapsedMs != null
               ? (resumedBytes > 0
-                  ? 'Sent to $peerName in ${formatDuration(elapsedMs)} (Resumed from ${formatBytes(resumedBytes)})'
-                  : 'Sent to $peerName in ${formatDuration(elapsedMs)}')
+                    ? 'Sent to $peerName in ${formatDuration(elapsedMs)} (Resumed from ${formatBytes(resumedBytes)})'
+                    : 'Sent to $peerName in ${formatDuration(elapsedMs)}')
               : 'Sent to $peerName';
           _progress = 1.0;
           _showSuccess = true;
           _isConnectingRemote = false;
           _transferActive = false;
-          _completedFileName = summary['file_name'] ?? _displayNameForSelectedItems;
+          _completedFileName =
+              summary['file_name'] ?? _displayNameForSelectedItems;
           _completedPeerName = peerName;
-          _completedDuration = elapsedMs != null ? formatDuration(elapsedMs) : null;
+          _completedDuration = elapsedMs != null
+              ? formatDuration(elapsedMs)
+              : null;
           _completedMode = mode;
           _metrics = null;
         });
@@ -537,13 +567,18 @@ class _SendScreenState extends State<SendScreen> {
     }
   }
 
-
   Future<void> _handleUnifiedConnect(QrPayload payload) async {
     if (_selectedFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please select a file first')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a file first')),
+      );
       return;
     }
-    if (_isConnectingRemote || _phase == TransferUiPhase.connecting || _phase == TransferUiPhase.transferring) return;
+    if (_isConnectingRemote ||
+        _phase == TransferUiPhase.connecting ||
+        _phase == TransferUiPhase.transferring) {
+      return;
+    }
 
     final unified = payload.unifiedPayload;
     if (unified == null) return;
@@ -563,7 +598,8 @@ class _SendScreenState extends State<SendScreen> {
       iceServers,
     );
 
-    _currentTransferPeerName = unified.deviceName ?? 'Receiver (${unified.roomCode})';
+    _currentTransferPeerName =
+        unified.deviceName ?? 'Receiver (${unified.roomCode})';
     _lastConnectedPayload = payload;
     _lastConnectedRoomCode = unified.roomCode;
     if (_roomCodeController.text.trim().isEmpty) {
@@ -590,48 +626,49 @@ class _SendScreenState extends State<SendScreen> {
 
       final payloadStr = payload.rawUri ?? payload.unifiedPayload!.toUri();
 
-      _transferSub = startSendUnified(
-        sessionToken: sessionToken,
-        filePath: _selectedFile!,
-        payloadUriOrJson: payloadStr,
-        relayServerUrl: relayServerUrl,
-        myPeerId: myPeerId,
-        iceServersJson: iceServersJson,
-        connectTimeoutSecs: BigInt.from(30),
-        deviceName: settings.deviceName,
-      ).listen(
-        _handleTransferEvent,
-        onDone: () {
-          TransferLock.release(lockToken);
-          _lockToken = null;
-          if (mounted) {
-            setState(() {
-              _isConnectingRemote = false;
-              _transferActive = false;
-              if (!_terminalEventReceived && !_phase.isTerminal) {
-                _phase = TransferUiPhase.idle;
+      _transferSub =
+          startSendUnified(
+            sessionToken: sessionToken,
+            filePath: _selectedFile!,
+            payloadUriOrJson: payloadStr,
+            relayServerUrl: relayServerUrl,
+            myPeerId: myPeerId,
+            iceServersJson: iceServersJson,
+            connectTimeoutSecs: BigInt.from(30),
+            deviceName: settings.deviceName,
+          ).listen(
+            _handleTransferEvent,
+            onDone: () {
+              TransferLock.release(lockToken);
+              _lockToken = null;
+              if (mounted) {
+                setState(() {
+                  _isConnectingRemote = false;
+                  _transferActive = false;
+                  if (!_terminalEventReceived && !_phase.isTerminal) {
+                    _phase = TransferUiPhase.idle;
+                  }
+                });
               }
-            });
-          }
-          unawaited(_clearSelectedTemporaryFile());
-        },
-        onError: (e) {
-          TransferLock.release(lockToken);
-          _lockToken = null;
-          if (mounted) {
-            if (_terminalEventReceived || _phase.isTerminal) return;
-            setState(() {
-              _isConnectingRemote = false;
-              _transferActive = false;
-              _terminalEventReceived = true;
-              _phase = TransferUiPhase.failed;
-              _transferStatus = friendlyError(e);
-              _progress = null;
-            });
-          }
-          unawaited(_clearSelectedTemporaryFile());
-        },
-      );
+              unawaited(_clearSelectedTemporaryFile());
+            },
+            onError: (e) {
+              TransferLock.release(lockToken);
+              _lockToken = null;
+              if (mounted) {
+                if (_terminalEventReceived || _phase.isTerminal) return;
+                setState(() {
+                  _isConnectingRemote = false;
+                  _transferActive = false;
+                  _terminalEventReceived = true;
+                  _phase = TransferUiPhase.failed;
+                  _transferStatus = friendlyError(e);
+                  _progress = null;
+                });
+              }
+              unawaited(_clearSelectedTemporaryFile());
+            },
+          );
     } catch (e) {
       TransferLock.release(lockToken);
       if (identical(_lockToken, lockToken)) _lockToken = null;
@@ -647,21 +684,26 @@ class _SendScreenState extends State<SendScreen> {
 
   Future<void> _handleRoomCodeConnect() async {
     if (_selectedFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please select a file first')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a file first')),
+      );
       return;
     }
     final rawText = _roomCodeController.text.trim();
     if (rawText.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter a room code')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Please enter a room code')));
       return;
     }
     final parsed = QrPayload.parse(rawText);
     if (parsed != null && parsed.unifiedPayload != null) {
       return _handleUnifiedConnect(parsed);
     }
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Room codes are 9 letters or numbers')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Room codes are 9 letters or numbers')),
+    );
   }
-
 
   Widget _buildFileItemRow(SelectedTransferItem item, int index) {
     return Padding(
@@ -702,7 +744,11 @@ class _SendScreenState extends State<SendScreen> {
             visualDensity: VisualDensity.compact,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-            icon: Icon(Icons.close, size: 16, color: AppTheme.textSecondaryOf(context)),
+            icon: Icon(
+              Icons.close,
+              size: 16,
+              color: AppTheme.textSecondaryOf(context),
+            ),
             onPressed: () => _removeItem(index),
           ),
         ],
@@ -713,7 +759,9 @@ class _SendScreenState extends State<SendScreen> {
   Widget _buildFilePicker() {
     if (_selectedItems.isNotEmpty) {
       final hasMore = _selectedItems.length > 3;
-      final displayCount = (_showAllFiles || !hasMore) ? _selectedItems.length : 3;
+      final displayCount = (_showAllFiles || !hasMore)
+          ? _selectedItems.length
+          : 3;
 
       return Container(
         width: double.infinity,
@@ -721,7 +769,9 @@ class _SendScreenState extends State<SendScreen> {
         decoration: BoxDecoration(
           color: AppTheme.bgCardOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.5)),
+          border: Border.all(
+            color: AppTheme.accentPrimary.withValues(alpha: 0.5),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -736,7 +786,9 @@ class _SendScreenState extends State<SendScreen> {
                     padding: EdgeInsets.zero,
                     itemCount: displayCount,
                     separatorBuilder: (context, index) => Divider(
-                      color: AppTheme.borderColorOf(context).withValues(alpha: 0.5),
+                      color: AppTheme.borderColorOf(
+                        context,
+                      ).withValues(alpha: 0.5),
                       height: 6,
                     ),
                     itemBuilder: (context, index) =>
@@ -766,7 +818,10 @@ class _SendScreenState extends State<SendScreen> {
                     borderRadius: BorderRadius.circular(6),
                     onTap: () => setState(() => _showAllFiles = !_showAllFiles),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
+                      ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -798,7 +853,10 @@ class _SendScreenState extends State<SendScreen> {
                   borderRadius: BorderRadius.circular(6),
                   onTap: _clearAllItems,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 4,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -831,7 +889,9 @@ class _SendScreenState extends State<SendScreen> {
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(color: AppTheme.borderColorOf(context)),
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                     icon: const AppFileIcon(size: 16),
                     label: Text(
@@ -851,7 +911,9 @@ class _SendScreenState extends State<SendScreen> {
                     style: OutlinedButton.styleFrom(
                       side: BorderSide(color: AppTheme.borderColorOf(context)),
                       padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                     icon: const AppFolderIcon(size: 16),
                     label: Text(
@@ -871,16 +933,22 @@ class _SendScreenState extends State<SendScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(
-                  onPressed: () => _handleUnifiedConnect(_lastConnectedPayload!),
+                  onPressed: () =>
+                      _handleUnifiedConnect(_lastConnectedPayload!),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.accentPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   icon: const Icon(Icons.send, size: 18, color: Colors.white),
                   label: Text(
                     'Send to ${_lastPeerName ?? _lastConnectedRoomCode ?? "receiver"}',
-                    style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ),
@@ -899,7 +967,9 @@ class _SendScreenState extends State<SendScreen> {
           end: Alignment.bottomRight,
           colors: [
             AppTheme.bgCardOf(context),
-            AppTheme.isDark(context) ? const Color(0xFF1E2835) : const Color(0xFFEFF3F6),
+            AppTheme.isDark(context)
+                ? const Color(0xFF1E2835)
+                : const Color(0xFFEFF3F6),
           ],
         ),
         borderRadius: BorderRadius.circular(16),
@@ -908,16 +978,27 @@ class _SendScreenState extends State<SendScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.drive_folder_upload_outlined, size: 36, color: AppTheme.accentPrimary.withValues(alpha: 0.8)),
+          Icon(
+            Icons.drive_folder_upload_outlined,
+            size: 36,
+            color: AppTheme.accentPrimary.withValues(alpha: 0.8),
+          ),
           const SizedBox(height: 8),
           Text(
             'Select Items to Send',
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: AppTheme.textPrimaryOf(context)),
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+              color: AppTheme.textPrimaryOf(context),
+            ),
           ),
           const SizedBox(height: 4),
           Text(
             'Choose individual files or entire folders to transfer',
-            style: TextStyle(fontSize: 12, color: AppTheme.textSecondaryOf(context)),
+            style: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSecondaryOf(context),
+            ),
           ),
           const SizedBox(height: 14),
           Row(
@@ -929,10 +1010,15 @@ class _SendScreenState extends State<SendScreen> {
                     foregroundColor: AppTheme.textPrimaryOf(context),
                     side: BorderSide(color: AppTheme.borderColorOf(context)),
                     padding: const EdgeInsets.symmetric(vertical: 11),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   icon: const AppFileIcon(size: 18),
-                  label: const Text('Add Files', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  label: const Text(
+                    'Add Files',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -943,10 +1029,15 @@ class _SendScreenState extends State<SendScreen> {
                     foregroundColor: AppTheme.textPrimaryOf(context),
                     side: BorderSide(color: AppTheme.borderColorOf(context)),
                     padding: const EdgeInsets.symmetric(vertical: 11),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   icon: const AppFolderIcon(size: 18),
-                  label: const Text('Add Folder', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  label: const Text(
+                    'Add Folder',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                  ),
                 ),
               ),
             ],
@@ -972,7 +1063,11 @@ class _SendScreenState extends State<SendScreen> {
           const SizedBox(height: 14),
           Text(
             'Sent ${_completedFileName ?? "file"}',
-            style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 17, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: AppTheme.textPrimaryOf(context),
+              fontSize: 17,
+              fontWeight: FontWeight.bold,
+            ),
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -990,40 +1085,74 @@ class _SendScreenState extends State<SendScreen> {
                 if (_completedPeerName != null) ...[
                   Row(
                     children: [
-                      Icon(Icons.monitor, size: 16, color: AppTheme.textSecondaryOf(context)),
+                      Icon(
+                        Icons.monitor,
+                        size: 16,
+                        color: AppTheme.textSecondaryOf(context),
+                      ),
                       const SizedBox(width: 8),
-                      Expanded(child: Text(_completedPeerName!, style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13))),
-                      if (!context.watch<SettingsService>().isSavedDevice(_completedPeerName))
+                      Expanded(
+                        child: Text(
+                          _completedPeerName!,
+                          style: TextStyle(
+                            color: AppTheme.textSecondaryOf(context),
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      if (!context.watch<SettingsService>().isSavedDevice(
+                        _completedPeerName,
+                      ))
                         GestureDetector(
                           onTap: () {
-                            context.read<SettingsService>().addSavedDevice(SavedDevice(
-                              id: DateTime.now().millisecondsSinceEpoch.toString(),
-                              name: _completedPeerName!,
-                              addedAt: DateTime.now(),
-                              autoAccept: true,
-                            ));
+                            context.read<SettingsService>().addSavedDevice(
+                              SavedDevice(
+                                id: DateTime.now().millisecondsSinceEpoch
+                                    .toString(),
+                                name: _completedPeerName!,
+                                addedAt: DateTime.now(),
+                                autoAccept: true,
+                              ),
+                            );
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                content: Text('Saved "$_completedPeerName" to saved devices'),
+                                content: Text(
+                                  'Saved "$_completedPeerName" to saved devices',
+                                ),
                                 behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
                               ),
                             );
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
-                              color: AppTheme.accentPrimary.withValues(alpha: 0.15),
+                              color: AppTheme.accentPrimary.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.shield_outlined, size: 13, color: AppTheme.accentPrimary),
+                                Icon(
+                                  Icons.shield_outlined,
+                                  size: 13,
+                                  color: AppTheme.accentPrimary,
+                                ),
                                 SizedBox(width: 4),
                                 Text(
                                   'Save Device',
-                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppTheme.accentPrimary),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.accentPrimary,
+                                  ),
                                 ),
                               ],
                             ),
@@ -1035,12 +1164,19 @@ class _SendScreenState extends State<SendScreen> {
                 ],
                 Row(
                   children: [
-                    Icon(Icons.timer_outlined, size: 16, color: AppTheme.textSecondaryOf(context)),
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 16,
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         '${_completedDuration ?? "-"} • ${_completedMode ?? "Unknown"}',
-                        style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                        style: TextStyle(
+                          color: AppTheme.textSecondaryOf(context),
+                          fontSize: 13,
+                        ),
                       ),
                     ),
                   ],
@@ -1057,9 +1193,17 @@ class _SendScreenState extends State<SendScreen> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.accentPrimary,
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                  child: const Text('Send More', style: TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                  child: const Text(
+                    'Send More',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1069,7 +1213,9 @@ class _SendScreenState extends State<SendScreen> {
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: AppTheme.accentPrimary),
                     padding: const EdgeInsets.symmetric(vertical: 12),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                   child: const Text(
                     'Done',
@@ -1104,17 +1250,23 @@ class _SendScreenState extends State<SendScreen> {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: isCancelled ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.12) : AppTheme.accentDanger.withValues(alpha: 0.12),
+              color: isCancelled
+                  ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.12)
+                  : AppTheme.accentDanger.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: isCancelled ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.25) : AppTheme.accentDanger.withValues(alpha: 0.25),
+                color: isCancelled
+                    ? AppTheme.textSecondaryOf(context).withValues(alpha: 0.25)
+                    : AppTheme.accentDanger.withValues(alpha: 0.25),
               ),
             ),
             child: Center(
               child: Icon(
                 isCancelled ? Icons.close_rounded : Icons.error_outline_rounded,
                 size: 26,
-                color: isCancelled ? AppTheme.textSecondaryOf(context) : AppTheme.accentDanger,
+                color: isCancelled
+                    ? AppTheme.textSecondaryOf(context)
+                    : AppTheme.accentDanger,
               ),
             ),
           ),
@@ -1130,19 +1282,38 @@ class _SendScreenState extends State<SendScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            _transferStatus.isNotEmpty ? _transferStatus : (isCancelled ? 'Transfer was cancelled.' : 'Could not complete transfer.'),
-            style: TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context)),
+            _transferStatus.isNotEmpty
+                ? _transferStatus
+                : (isCancelled
+                      ? 'Transfer was cancelled.'
+                      : 'Could not complete transfer.'),
+            style: TextStyle(
+              fontSize: 13,
+              color: AppTheme.textSecondaryOf(context),
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 20),
           ElevatedButton.icon(
             onPressed: _resetTransferUi,
-            icon: const Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
-            label: const Text('Try Again', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+            icon: const Icon(
+              Icons.refresh_rounded,
+              size: 16,
+              color: Colors.white,
+            ),
+            label: const Text(
+              'Try Again',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentPrimary,
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
           ),
         ],
@@ -1153,8 +1324,15 @@ class _SendScreenState extends State<SendScreen> {
   Widget _buildActiveTransferCard() {
     final fileName = _selectedItems.isNotEmpty
         ? _selectedItems.first.name
-        : (_selectedFile != null ? File(_selectedFile!).uri.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => 'File') : 'File');
-    final fileSize = _totalBytes ?? (_selectedItems.isNotEmpty ? _selectedItems.first.size : 0);
+        : (_selectedFile != null
+              ? File(_selectedFile!).uri.pathSegments.lastWhere(
+                  (s) => s.isNotEmpty,
+                  orElse: () => 'File',
+                )
+              : 'File');
+    final fileSize =
+        _totalBytes ??
+        (_selectedItems.isNotEmpty ? _selectedItems.first.size : 0);
 
     return Container(
       margin: const EdgeInsets.only(top: 8),
@@ -1174,9 +1352,7 @@ class _SendScreenState extends State<SendScreen> {
               color: AppTheme.accentPrimary.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Center(
-              child: AppFileIcon(size: 28),
-            ),
+            child: const Center(child: AppFileIcon(size: 28)),
           ),
           const SizedBox(height: 14),
           Text(
@@ -1195,7 +1371,10 @@ class _SendScreenState extends State<SendScreen> {
             _currentTransferPeerName != null
                 ? 'Sending to $_currentTransferPeerName'
                 : 'Sending file (${formatBytes(fileSize)})...',
-            style: TextStyle(fontSize: 13, color: AppTheme.textSecondaryOf(context)),
+            style: TextStyle(
+              fontSize: 13,
+              color: AppTheme.textSecondaryOf(context),
+            ),
             textAlign: TextAlign.center,
           ),
           if (_activePathBadge != null) ...[
@@ -1212,7 +1391,9 @@ class _SendScreenState extends State<SendScreen> {
                 value: _progress,
                 minHeight: 8,
                 backgroundColor: AppTheme.bgSidebarOf(context),
-                valueColor: const AlwaysStoppedAnimation<Color>(AppTheme.accentPrimary),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  AppTheme.accentPrimary,
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -1220,14 +1401,20 @@ class _SendScreenState extends State<SendScreen> {
               children: [
                 Text(
                   '${(_progress! * 100).toStringAsFixed(1)}% • ${formatBytes(_transferredBytes ?? 0)} / ${formatBytes(_totalBytes ?? 0)}',
-                  style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                  style: TextStyle(
+                    color: AppTheme.textSecondaryOf(context),
+                    fontSize: 12,
+                  ),
                 ),
                 if (_speedText != null) ...[
                   const Spacer(),
                   Flexible(
                     child: Text(
                       '$_speedText${_etaText != null && _etaText!.isNotEmpty ? " • $_etaText" : ""}',
-                      style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                      style: TextStyle(
+                        color: AppTheme.textSecondaryOf(context),
+                        fontSize: 12,
+                      ),
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.end,
                     ),
@@ -1242,28 +1429,44 @@ class _SendScreenState extends State<SendScreen> {
                 const SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.accentPrimary),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppTheme.accentPrimary,
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  _transferStatus.isNotEmpty ? _transferStatus : 'Connecting to receiver...',
-                  style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                  _transferStatus.isNotEmpty
+                      ? _transferStatus
+                      : 'Connecting to receiver...',
+                  style: TextStyle(
+                    color: AppTheme.textSecondaryOf(context),
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
           ],
           const SizedBox(height: 24),
           OutlinedButton(
-            onPressed: _phase == TransferUiPhase.cancelling ? null : _cancelTransfer,
+            onPressed: _phase == TransferUiPhase.cancelling
+                ? null
+                : _cancelTransfer,
             style: OutlinedButton.styleFrom(
               side: BorderSide(color: AppTheme.borderColorOf(context)),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: Text(
-              _phase == TransferUiPhase.cancelling ? 'Cancelling...' : 'Cancel Transfer',
+              _phase == TransferUiPhase.cancelling
+                  ? 'Cancelling...'
+                  : 'Cancel Transfer',
               style: TextStyle(
-                color: _phase == TransferUiPhase.cancelling ? AppTheme.textSecondaryOf(context) : AppTheme.textPrimaryOf(context),
+                color: _phase == TransferUiPhase.cancelling
+                    ? AppTheme.textSecondaryOf(context)
+                    : AppTheme.textPrimaryOf(context),
                 fontWeight: FontWeight.w600,
                 fontSize: 13,
               ),
@@ -1281,12 +1484,16 @@ class _SendScreenState extends State<SendScreen> {
       );
       return;
     }
-    final payload = await QrScannerSheet.show(context, title: 'Scan Receiver QR');
+    final payload = await QrScannerSheet.show(
+      context,
+      title: 'Scan Receiver QR',
+    );
     if (payload != null && mounted) {
       _roomCodeController.text = payload.code;
       if (payload.type == QrPayloadType.unified) {
         _handleUnifiedConnect(payload);
-      } else if (payload.type == QrPayloadType.room || payload.type == QrPayloadType.raw) {
+      } else if (payload.type == QrPayloadType.room ||
+          payload.type == QrPayloadType.raw) {
         _handleRoomCodeConnect();
       }
     }
@@ -1334,7 +1541,11 @@ class _SendScreenState extends State<SendScreen> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.qr_code_scanner, color: Colors.white, size: 22),
+                      Icon(
+                        Icons.qr_code_scanner,
+                        color: Colors.white,
+                        size: 22,
+                      ),
                       SizedBox(width: 10),
                       Text(
                         'Scan Receiver QR Code',
@@ -1356,20 +1567,32 @@ class _SendScreenState extends State<SendScreen> {
           // 2. OR divider
           Row(
             children: [
-              Expanded(child: Divider(color: AppTheme.borderColorOf(context), height: 1)),
+              Expanded(
+                child: Divider(
+                  color: AppTheme.borderColorOf(context),
+                  height: 1,
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Text(
                   'OR',
                   style: TextStyle(
-                    color: AppTheme.textSecondaryOf(context).withValues(alpha: 0.8),
+                    color: AppTheme.textSecondaryOf(
+                      context,
+                    ).withValues(alpha: 0.8),
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 1,
                   ),
                 ),
               ),
-              Expanded(child: Divider(color: AppTheme.borderColorOf(context), height: 1)),
+              Expanded(
+                child: Divider(
+                  color: AppTheme.borderColorOf(context),
+                  height: 1,
+                ),
+              ),
             ],
           ),
 
@@ -1392,17 +1615,26 @@ class _SendScreenState extends State<SendScreen> {
                     ),
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                      borderSide: BorderSide(
+                        color: AppTheme.borderColorOf(context),
+                      ),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                      borderSide: BorderSide(
+                        color: AppTheme.borderColorOf(context),
+                      ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: AppTheme.accentPrimary),
+                      borderSide: const BorderSide(
+                        color: AppTheme.accentPrimary,
+                      ),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 12,
+                    ),
                     prefixIcon: Icon(
                       Icons.tag,
                       size: 18,
@@ -1423,12 +1655,18 @@ class _SendScreenState extends State<SendScreen> {
                 onPressed: isBusy ? null : _handleRoomCodeConnect,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.accentPrimary,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                child: const Text('Connect', style: TextStyle(fontWeight: FontWeight.w600)),
+                child: const Text(
+                  'Connect',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ],
           ),
@@ -1440,8 +1678,10 @@ class _SendScreenState extends State<SendScreen> {
   @override
   Widget build(BuildContext context) {
     final isSuccess = _phase == TransferUiPhase.succeeded || _showSuccess;
-    final isInterrupted = _phase == TransferUiPhase.failed || _phase == TransferUiPhase.cancelled;
-    final isInFlight = _phase == TransferUiPhase.connecting ||
+    final isInterrupted =
+        _phase == TransferUiPhase.failed || _phase == TransferUiPhase.cancelled;
+    final isInFlight =
+        _phase == TransferUiPhase.connecting ||
         _phase == TransferUiPhase.awaitingApproval ||
         _phase == TransferUiPhase.transferring ||
         _phase == TransferUiPhase.cancelling ||
@@ -1467,7 +1707,7 @@ class _SendScreenState extends State<SendScreen> {
                 MaterialPageRoute(builder: (context) => const SettingsScreen()),
               );
             },
-          )
+          ),
         ],
       ),
       body: SafeArea(

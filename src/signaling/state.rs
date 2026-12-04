@@ -109,12 +109,12 @@ impl SignalingState {
             return Err(SignalingError::EmptySessionId);
         }
 
-        if let Some(current_session) = self.peer_sessions.get(&peer_id) {
-            if current_session != &session_id {
-                return Err(SignalingError::InvalidSignal(format!(
-                    "peer is already attached to session {current_session}"
-                )));
-            }
+        if let Some(current_session) = self.peer_sessions.get(&peer_id)
+            && current_session != &session_id
+        {
+            return Err(SignalingError::InvalidSignal(format!(
+                "peer is already attached to session {current_session}"
+            )));
         }
 
         let peers = self.sessions.entry(session_id.clone()).or_default();

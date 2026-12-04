@@ -34,7 +34,10 @@ class _AboutScreenState extends State<AboutScreen> {
   Future<void> _launchUrlSafe(String urlString) async {
     final uri = Uri.parse(urlString);
     try {
-      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        uri,
+        mode: LaunchMode.externalApplication,
+      );
       if (!launched && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Could not open link: $urlString')),
@@ -52,9 +55,7 @@ class _AboutScreenState extends State<AboutScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('About'),
-      ),
+      appBar: AppBar(title: const Text('About')),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         children: [
@@ -118,44 +119,91 @@ class _AboutScreenState extends State<AboutScreen> {
           const SizedBox(height: 8),
           _buildCard([
             ListTile(
-              leading: const Icon(Icons.email_outlined, color: AppTheme.accentPrimary, size: 22),
+              leading: const Icon(
+                Icons.email_outlined,
+                color: AppTheme.accentPrimary,
+                size: 22,
+              ),
               title: Text(
                 'Email Support',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'Reach out directly at support@plenumonline.me',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
               ),
-              trailing: Icon(Icons.open_in_new, size: 16, color: AppTheme.textSecondaryOf(context)),
-              onTap: () => _launchUrlSafe('mailto:support@plenumonline.me?subject=Plenum%20Mobile%20Support'),
+              trailing: Icon(
+                Icons.open_in_new,
+                size: 16,
+                color: AppTheme.textSecondaryOf(context),
+              ),
+              onTap: () => _launchUrlSafe(
+                'mailto:support@plenumonline.me?subject=Plenum%20Mobile%20Support',
+              ),
             ),
             _divider(),
             ListTile(
-              leading: const AppCodeIcon(size: 22, color: AppTheme.accentPrimary),
+              leading: const AppCodeIcon(
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
               title: Text(
                 'Source Code',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'github.com/atharvaajmera/Plenum (MIT Licensed)',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
               ),
-              trailing: Icon(Icons.open_in_new, size: 16, color: AppTheme.textSecondaryOf(context)),
-              onTap: () => _launchUrlSafe('https://github.com/atharvaajmera/Plenum'),
+              trailing: Icon(
+                Icons.open_in_new,
+                size: 16,
+                color: AppTheme.textSecondaryOf(context),
+              ),
+              onTap: () =>
+                  _launchUrlSafe('https://github.com/atharvaajmera/Plenum'),
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.public, color: AppTheme.accentPrimary, size: 22),
+              leading: const Icon(
+                Icons.public,
+                color: AppTheme.accentPrimary,
+                size: 22,
+              ),
               title: Text(
                 'Official Website',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'plenumonline.me',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
               ),
-              trailing: Icon(Icons.open_in_new, size: 16, color: AppTheme.textSecondaryOf(context)),
+              trailing: Icon(
+                Icons.open_in_new,
+                size: 16,
+                color: AppTheme.textSecondaryOf(context),
+              ),
               onTap: () => _launchUrlSafe('https://plenumonline.me'),
             ),
           ]),
@@ -167,38 +215,74 @@ class _AboutScreenState extends State<AboutScreen> {
           const SizedBox(height: 8),
           _buildCard([
             ListTile(
-              leading: const Icon(Icons.wifi, color: AppTheme.accentPrimary, size: 22),
+              leading: const Icon(
+                Icons.wifi,
+                color: AppTheme.accentPrimary,
+                size: 22,
+              ),
               title: Text(
                 'Unified Smart Routing',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'Use a single room code or QR. Plenum automatically picks the fastest route: direct local Wi-Fi or secure internet P2P/relay.',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12, height: 1.3),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                  height: 1.3,
+                ),
               ),
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.public, color: AppTheme.accentPrimary, size: 22),
+              leading: const Icon(
+                Icons.public,
+                color: AppTheme.accentPrimary,
+                size: 22,
+              ),
               title: Text(
                 'Any Device, Any Network',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'Works across phones, tablets, and computers on the same network or across the globe without manual configuration.',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12, height: 1.3),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                  height: 1.3,
+                ),
               ),
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.lock_outline, color: AppTheme.accentPrimary, size: 22),
+              leading: const Icon(
+                Icons.lock_outline,
+                color: AppTheme.accentPrimary,
+                size: 22,
+              ),
               title: Text(
                 'End-to-End Encrypted',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'Transfers are authenticated and encrypted peer-to-peer. Neither relays nor third parties can read your files.',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12, height: 1.3),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                  height: 1.3,
+                ),
               ),
             ),
           ]),
@@ -233,6 +317,10 @@ class _AboutScreenState extends State<AboutScreen> {
   }
 
   Widget _divider() {
-    return Divider(height: 1, thickness: 1, color: AppTheme.borderColorOf(context));
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: AppTheme.borderColorOf(context),
+    );
   }
 }

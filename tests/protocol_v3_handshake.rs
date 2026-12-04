@@ -1,18 +1,19 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
 use plenum::protocol::handshake::{
-    execute_receiver_handshake, execute_sender_handshake, HandshakeError, PromptDecision,
-    ReceiverHandshakeConfig, ReceiverStreamValidator, SenderHandshakeConfig, SenderStreamHasher,
+    HandshakeError, PromptDecision, ReceiverHandshakeConfig, ReceiverStreamValidator,
+    SenderHandshakeConfig, SenderStreamHasher, execute_receiver_handshake,
+    execute_sender_handshake,
 };
 use plenum::protocol::manifest::{
-    compute_webrtc_channel_binding, from_canonical_cbor, to_canonical_cbor, IdentityProofPacket,
-    IdentityProofProposal, InitProposal, TransferFinish, DOMAIN_INIT,
+    DOMAIN_INIT, IdentityProofPacket, IdentityProofProposal, InitProposal, TransferFinish,
+    compute_webrtc_channel_binding, from_canonical_cbor, to_canonical_cbor,
 };
 use plenum::protocol::packet::{Packet, PacketType};
 use plenum::security::identity::DeviceIdentity;
@@ -181,10 +182,8 @@ fn test_webrtc_channel_binding_symmetry_and_canonicalization() {
     let session_id = "ROOM-XYZ-789";
 
     // Regardless of which endpoint is caller/callee or local/remote, binding must be identical
-    let binding_alice_perspective =
-        compute_webrtc_channel_binding(fp_alice, fp_bob, session_id);
-    let binding_bob_perspective =
-        compute_webrtc_channel_binding(fp_bob, fp_alice, session_id);
+    let binding_alice_perspective = compute_webrtc_channel_binding(fp_alice, fp_bob, session_id);
+    let binding_bob_perspective = compute_webrtc_channel_binding(fp_bob, fp_alice, session_id);
 
     assert_eq!(
         binding_alice_perspective, binding_bob_perspective,
@@ -193,11 +192,8 @@ fn test_webrtc_channel_binding_symmetry_and_canonicalization() {
 
     // Canonicalization ignores case and colon delimiters
     let fp_alice_lowercase_no_colons = fp_alice.to_lowercase().replace(':', "");
-    let binding_normalized = compute_webrtc_channel_binding(
-        &fp_alice_lowercase_no_colons,
-        fp_bob,
-        session_id,
-    );
+    let binding_normalized =
+        compute_webrtc_channel_binding(&fp_alice_lowercase_no_colons, fp_bob, session_id);
     assert_eq!(
         binding_alice_perspective, binding_normalized,
         "Fingerprint canonicalization must handle case and colon differences"
@@ -742,7 +738,11 @@ fn test_streaming_byte_cap_enforcement_and_chunk_range_validation() {
     let chunk_beyond_err = validator.validate_and_record_chunk(80, &[3u8; 25]);
     assert!(chunk_beyond_err.is_err());
     match chunk_beyond_err.unwrap_err() {
-        HandshakeError::ChunkBeyondFileSize { offset, len, file_size: sz } => {
+        HandshakeError::ChunkBeyondFileSize {
+            offset,
+            len,
+            file_size: sz,
+        } => {
             assert_eq!(offset, 80);
             assert_eq!(len, 25);
             assert_eq!(sz, 100);
@@ -786,7 +786,11 @@ fn test_deferred_finish_checksum_verification_and_tamper_detection() {
         .unwrap();
 
     // Matching finish verifies successfully
-    assert!(receiver_validator.verify_finish(&finish_pkt.payload).is_ok());
+    assert!(
+        receiver_validator
+            .verify_finish(&finish_pkt.payload)
+            .is_ok()
+    );
 
     // Tampered finish payload (corrupted checksum) must be rejected
     let mut bad_finish: TransferFinish = from_canonical_cbor(&finish_pkt.payload).unwrap();

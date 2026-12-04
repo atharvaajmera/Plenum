@@ -8,14 +8,18 @@ class SuccessCheck extends StatefulWidget {
   State<SuccessCheck> createState() => _SuccessCheckState();
 }
 
-class _SuccessCheckState extends State<SuccessCheck> with SingleTickerProviderStateMixin {
+class _SuccessCheckState extends State<SuccessCheck>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
   late final Animation<double> _scale;
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 450),
+    );
     _scale = CurvedAnimation(parent: _controller, curve: Curves.elasticOut);
     _controller.forward();
   }
@@ -36,7 +40,11 @@ class _SuccessCheckState extends State<SuccessCheck> with SingleTickerProviderSt
           color: AppTheme.accentPrimary.withValues(alpha: 0.15),
           shape: BoxShape.circle,
         ),
-        child: const Icon(Icons.check_rounded, color: AppTheme.accentPrimary, size: 32),
+        child: const Icon(
+          Icons.check_rounded,
+          color: AppTheme.accentPrimary,
+          size: 32,
+        ),
       ),
     );
   }

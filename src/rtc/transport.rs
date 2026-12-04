@@ -127,6 +127,7 @@ impl RtcTransport {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn connect(
         relay_url: &str,
         session_id: &str,

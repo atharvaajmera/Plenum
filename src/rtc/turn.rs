@@ -51,10 +51,13 @@ async fn fetch_with_client(client: reqwest::Client, url: reqwest::Url) -> Option
 pub async fn fetch_turn_credentials(relay_server_url: &str, peer_id: &str) -> Option<IceServer> {
     let url = turn_credentials_url(relay_server_url, peer_id)?;
 
-    if let Ok(client) = reqwest::Client::builder().no_proxy().timeout(FETCH_TIMEOUT).build() {
-        if let Some(server) = fetch_with_client(client, url.clone()).await {
-            return Some(server);
-        }
+    if let Ok(client) = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(FETCH_TIMEOUT)
+        .build()
+        && let Some(server) = fetch_with_client(client, url.clone()).await
+    {
+        return Some(server);
     }
 
     if !fallback_applies(relay_server_url) {
@@ -62,21 +65,19 @@ pub async fn fetch_turn_credentials(relay_server_url: &str, peer_id: &str) -> Op
     }
 
     for ip_str in get_fallback_ips() {
-        if let Ok(ip) = ip_str.parse::<IpAddr>() {
-            if let Ok(client) = reqwest::Client::builder()
+        if let Ok(ip) = ip_str.parse::<IpAddr>()
+            && let Ok(client) = reqwest::Client::builder()
                 .timeout(FETCH_TIMEOUT)
                 .resolve(RELAY_HOST, SocketAddr::new(ip, 443))
                 .build()
-            {
-                if let Some(mut server) = fetch_with_client(client, url.clone()).await {
-                    server.urls = server
-                        .urls
-                        .into_iter()
-                        .map(|u| crate::rtc::resolve::rewrite_host_to_target_ip(&u, &ip_str))
-                        .collect();
-                    return Some(server);
-                }
-            }
+            && let Some(mut server) = fetch_with_client(client, url.clone()).await
+        {
+            server.urls = server
+                .urls
+                .into_iter()
+                .map(|u| crate::rtc::resolve::rewrite_host_to_target_ip(&u, &ip_str))
+                .collect();
+            return Some(server);
         }
     }
     None

@@ -56,7 +56,10 @@ impl fmt::Display for SignalingError {
                 "peer {peer_id} cannot signal {target_peer_id} outside session {session_id}"
             ),
             Self::DuplicatePeerId { peer_id } => {
-                write!(f, "peer id {peer_id} is already in use by another connection")
+                write!(
+                    f,
+                    "peer id {peer_id} is already in use by another connection"
+                )
             }
             Self::InvalidSignal(message) => write!(f, "invalid signaling message: {message}"),
             Self::Json(message) => write!(f, "json signaling error: {message}"),

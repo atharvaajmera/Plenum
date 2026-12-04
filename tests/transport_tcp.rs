@@ -39,10 +39,7 @@ fn io_errors_preserve_category_and_operation() {
         }
     );
 
-    let other = TransportError::from_io(
-        "flush",
-        std::io::Error::new(std::io::ErrorKind::Other, "diagnostic detail"),
-    );
+    let other = TransportError::from_io("flush", std::io::Error::other("diagnostic detail"));
     assert!(matches!(
         other,
         TransportError::Io {

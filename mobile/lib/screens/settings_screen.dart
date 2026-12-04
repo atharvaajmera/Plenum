@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
-import '../models/saved_device.dart';
 import '../services/settings_service.dart';
 import '../theme.dart';
 import '../widgets/app_icons.dart';
@@ -29,7 +28,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Device Name',
-          style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: AppTheme.textPrimaryOf(context),
+            fontWeight: FontWeight.bold,
+          ),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -37,7 +39,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Text(
               'This name is visible to nearby devices and connection rooms during transfer.',
-              style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+              style: TextStyle(
+                color: AppTheme.textSecondaryOf(context),
+                fontSize: 13,
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -49,17 +54,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 fillColor: AppTheme.bgSidebarOf(context),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                  borderSide: BorderSide(
+                    color: AppTheme.borderColorOf(context),
+                  ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                  borderSide: BorderSide(
+                    color: AppTheme.borderColorOf(context),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
                   borderSide: const BorderSide(color: AppTheme.accentPrimary),
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
               ),
             ),
           ],
@@ -67,12 +79,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentPrimary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: () {
               final newName = controller.text.trim();
@@ -81,7 +98,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               }
               Navigator.pop(context);
             },
-            child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Save',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -103,7 +126,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
                   child: Row(
                     children: [
                       Text(
@@ -119,8 +145,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 const Divider(),
                 ListTile(
-                  leading: const Icon(Icons.brightness_auto_outlined, color: AppTheme.accentPrimary),
-                  title: Text('System', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600)),
+                  leading: const Icon(
+                    Icons.brightness_auto_outlined,
+                    color: AppTheme.accentPrimary,
+                  ),
+                  title: Text(
+                    'System',
+                    style: TextStyle(
+                      color: AppTheme.textPrimaryOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   trailing: settings.themeMode == ThemeMode.system
                       ? const Icon(Icons.check, color: AppTheme.accentPrimary)
                       : null,
@@ -130,8 +165,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.light_mode_outlined, color: AppTheme.accentPrimary),
-                  title: Text('Light', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600)),
+                  leading: const Icon(
+                    Icons.light_mode_outlined,
+                    color: AppTheme.accentPrimary,
+                  ),
+                  title: Text(
+                    'Light',
+                    style: TextStyle(
+                      color: AppTheme.textPrimaryOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   trailing: settings.themeMode == ThemeMode.light
                       ? const Icon(Icons.check, color: AppTheme.accentPrimary)
                       : null,
@@ -141,8 +185,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.dark_mode_outlined, color: AppTheme.accentPrimary),
-                  title: Text('Dark', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600)),
+                  leading: const Icon(
+                    Icons.dark_mode_outlined,
+                    color: AppTheme.accentPrimary,
+                  ),
+                  title: Text(
+                    'Dark',
+                    style: TextStyle(
+                      color: AppTheme.textPrimaryOf(context),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                   trailing: settings.themeMode == ThemeMode.dark
                       ? const Icon(Icons.check, color: AppTheme.accentPrimary)
                       : null,
@@ -160,7 +213,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _editRelayServerUrl(SettingsService settings) {
-    final controller = TextEditingController(text: settings.customRelayServerUrl ?? '');
+    final controller = TextEditingController(
+      text: settings.customRelayServerUrl ?? '',
+    );
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -168,7 +223,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Relay Server URL',
-          style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: AppTheme.textPrimaryOf(context),
+            fontWeight: FontWeight.bold,
+          ),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -176,7 +234,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Text(
               'Server used to connect devices over the internet. Leave empty to use official relay (${PlenumConfig.relayServerUrl}).',
-              style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+              style: TextStyle(
+                color: AppTheme.textSecondaryOf(context),
+                fontSize: 13,
+              ),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -185,22 +246,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(color: AppTheme.textPrimaryOf(context)),
               decoration: InputDecoration(
                 hintText: PlenumConfig.relayServerUrl,
-                hintStyle: TextStyle(color: AppTheme.textSecondaryOf(context).withValues(alpha: 0.5)),
+                hintStyle: TextStyle(
+                  color: AppTheme.textSecondaryOf(
+                    context,
+                  ).withValues(alpha: 0.5),
+                ),
                 filled: true,
                 fillColor: AppTheme.bgSidebarOf(context),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                  borderSide: BorderSide(
+                    color: AppTheme.borderColorOf(context),
+                  ),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                  borderSide: BorderSide(
+                    color: AppTheme.borderColorOf(context),
+                  ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
                   borderSide: const BorderSide(color: AppTheme.accentPrimary),
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
               ),
             ),
           ],
@@ -212,22 +284,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 settings.setRelayServerUrl(null);
                 Navigator.pop(context);
               },
-              child: const Text('Reset Default', style: TextStyle(color: AppTheme.accentPrimary)),
+              child: const Text(
+                'Reset Default',
+                style: TextStyle(color: AppTheme.accentPrimary),
+              ),
             ),
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentPrimary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: () {
-              settings.setRelayServerUrl(controller.text.trim().isEmpty ? null : controller.text.trim());
+              settings.setRelayServerUrl(
+                controller.text.trim().isEmpty ? null : controller.text.trim(),
+              );
               Navigator.pop(context);
             },
-            child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Save',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -235,12 +323,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _editRelayFallbackIps(SettingsService settings) {
-    final controller = TextEditingController(text: settings.customRelayFallbackIps ?? '');
+    final controller = TextEditingController(
+      text: settings.customRelayFallbackIps ?? '',
+    );
     String? validationError;
 
     String? validateIps(String text) {
       if (text.trim().isEmpty) return null;
-      final parts = text.split(RegExp(r'[,;\s]+')).map((s) => s.trim()).where((s) => s.isNotEmpty);
+      final parts = text
+          .split(RegExp(r'[,;\s]+'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty);
       final invalid = <String>[];
       for (final p in parts) {
         if (InternetAddress.tryParse(p) == null) {
@@ -260,10 +353,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: AppTheme.bgCardOf(context),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: Text(
             'Relay Fallback IPs',
-            style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: AppTheme.textPrimaryOf(context),
+              fontWeight: FontWeight.bold,
+            ),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -271,7 +369,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Text(
                 'Comma-separated fallback IPs used when the normal relay address cannot be reached (default: ${PlenumConfig.defaultRelayFallbackIps.join(", ")}).',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 13,
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -285,24 +386,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
                 decoration: InputDecoration(
                   hintText: PlenumConfig.defaultRelayFallbackIps.join(', '),
-                  hintStyle: TextStyle(color: AppTheme.textSecondaryOf(context).withValues(alpha: 0.5)),
+                  hintStyle: TextStyle(
+                    color: AppTheme.textSecondaryOf(
+                      context,
+                    ).withValues(alpha: 0.5),
+                  ),
                   errorText: validationError,
-                  errorStyle: const TextStyle(color: AppTheme.accentDanger, fontSize: 11),
+                  errorStyle: const TextStyle(
+                    color: AppTheme.accentDanger,
+                    fontSize: 11,
+                  ),
                   filled: true,
                   fillColor: AppTheme.bgSidebarOf(context),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                    borderSide: BorderSide(
+                      color: AppTheme.borderColorOf(context),
+                    ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: AppTheme.borderColorOf(context)),
+                    borderSide: BorderSide(
+                      color: AppTheme.borderColorOf(context),
+                    ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: const BorderSide(color: AppTheme.accentPrimary),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
               ),
             ],
@@ -314,22 +429,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   settings.setRelayFallbackIps(null);
                   Navigator.pop(context);
                 },
-                child: const Text('Reset Default', style: TextStyle(color: AppTheme.accentPrimary)),
+                child: const Text(
+                  'Reset Default',
+                  style: TextStyle(color: AppTheme.accentPrimary),
+                ),
               ),
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.accentPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: () {
-                settings.setRelayFallbackIps(controller.text.trim().isEmpty ? null : controller.text.trim());
+                settings.setRelayFallbackIps(
+                  controller.text.trim().isEmpty
+                      ? null
+                      : controller.text.trim(),
+                );
                 Navigator.pop(context);
               },
-              child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              child: const Text(
+                'Save',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ),
@@ -362,7 +495,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     String deviceName = '';
     String? publicKey;
 
-    if (payload.type == QrPayloadType.unified && payload.unifiedPayload != null) {
+    if (payload.type == QrPayloadType.unified &&
+        payload.unifiedPayload != null) {
       final u = payload.unifiedPayload!;
       deviceName = u.deviceName ?? '';
       publicKey = u.publicKey;
@@ -377,16 +511,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final platform = _inferPlatform(deviceName);
 
     if (publicKey != null && publicKey.isNotEmpty) {
-      final alreadySaved = settings.savedDevices.any((d) =>
-        (d.publicKey != null && d.publicKey == publicKey) ||
-        d.name.toLowerCase() == deviceName.toLowerCase()
+      final alreadySaved = settings.savedDevices.any(
+        (d) =>
+            (d.publicKey != null && d.publicKey == publicKey) ||
+            d.name.toLowerCase() == deviceName.toLowerCase(),
       );
       if (alreadySaved) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('"$deviceName" is already a saved device'),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
           ),
         );
         return;
@@ -417,23 +554,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: AppTheme.bgCardOf(context),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
           title: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                prefillKey != null && prefillKey.isNotEmpty ? 'Save Scanned Device' : 'Pair Device Manually',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.bold),
+                prefillKey != null && prefillKey.isNotEmpty
+                    ? 'Save Scanned Device'
+                    : 'Pair Device Manually',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.bold,
+                ),
               ),
               IconButton(
-                icon: const Icon(Icons.qr_code_scanner, color: AppTheme.accentPrimary),
+                icon: const Icon(
+                  Icons.qr_code_scanner,
+                  color: AppTheme.accentPrimary,
+                ),
                 tooltip: 'Scan QR code',
                 onPressed: () async {
-                  final payload = await QrScannerSheet.show(context, title: 'Scan Device QR');
+                  final payload = await QrScannerSheet.show(
+                    context,
+                    title: 'Scan Device QR',
+                  );
                   if (payload != null && ctx.mounted) {
                     String name = '';
                     String? key;
-                    if (payload.type == QrPayloadType.unified && payload.unifiedPayload != null) {
+                    if (payload.type == QrPayloadType.unified &&
+                        payload.unifiedPayload != null) {
                       name = payload.unifiedPayload!.deviceName ?? '';
                       key = payload.unifiedPayload!.publicKey;
                     } else {
@@ -441,7 +592,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     }
                     setDialogState(() {
                       if (name.isNotEmpty) nameController.text = name;
-                      if (key != null && key.isNotEmpty) keyController.text = key;
+                      if (key != null && key.isNotEmpty) {
+                        keyController.text = key;
+                      }
                       selectedPlatform = _inferPlatform(name);
                     });
                   }
@@ -456,7 +609,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               children: [
                 Text(
                   'Add a device by name and public key for 1-tap transfers and pinned cryptographic identity.',
-                  style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                  style: TextStyle(
+                    color: AppTheme.textSecondaryOf(context),
+                    fontSize: 13,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 TextField(
@@ -464,40 +620,66 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: TextStyle(color: AppTheme.textPrimaryOf(context)),
                   decoration: InputDecoration(
                     labelText: 'Device Name *',
-                    labelStyle: TextStyle(color: AppTheme.textSecondaryOf(context)),
+                    labelStyle: TextStyle(
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                     hintText: 'e.g. My Laptop',
                     filled: true,
                     fillColor: AppTheme.bgSidebarOf(context),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: keyController,
-                  style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 12),
+                  style: TextStyle(
+                    color: AppTheme.textPrimaryOf(context),
+                    fontSize: 12,
+                  ),
                   decoration: InputDecoration(
                     labelText: 'Public Key (Base58 / Hex, optional)',
-                    labelStyle: TextStyle(color: AppTheme.textSecondaryOf(context)),
+                    labelStyle: TextStyle(
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                     hintText: 'Paste remote peer identity key',
                     filled: true,
                     fillColor: AppTheme.bgSidebarOf(context),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
                 Row(
                   children: [
-                    Text('Device Type: ', style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13)),
+                    Text(
+                      'Device Type: ',
+                      style: TextStyle(
+                        color: AppTheme.textSecondaryOf(context),
+                        fontSize: 13,
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     DropdownButton<String>(
                       value: selectedPlatform,
                       dropdownColor: AppTheme.bgCardOf(context),
-                      style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        color: AppTheme.textPrimaryOf(context),
+                        fontWeight: FontWeight.w600,
+                      ),
                       underline: const SizedBox(),
                       items: const [
-                        DropdownMenuItem(value: 'desktop', child: Text('Desktop / Laptop')),
+                        DropdownMenuItem(
+                          value: 'desktop',
+                          child: Text('Desktop / Laptop'),
+                        ),
                         DropdownMenuItem(value: 'mobile', child: Text('Phone')),
-                        DropdownMenuItem(value: 'tablet', child: Text('Tablet')),
+                        DropdownMenuItem(
+                          value: 'tablet',
+                          child: Text('Tablet'),
+                        ),
                       ],
                       onChanged: (val) {
                         if (val != null) {
@@ -512,13 +694,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(
                     'Auto-accept transfers',
-                    style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 13, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: AppTheme.textPrimaryOf(context),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   subtitle: Text(
                     settings.autoAccept
                         ? 'Receive files from this device automatically'
                         : 'Disabled because master auto-accept is off',
-                    style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 11),
+                    style: TextStyle(
+                      color: AppTheme.textSecondaryOf(context),
+                      fontSize: 11,
+                    ),
                   ),
                   value: settings.autoAccept ? autoAccept : false,
                   activeThumbColor: AppTheme.accentPrimary,
@@ -532,12 +721,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+              ),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.accentPrimary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
               onPressed: () {
                 final name = nameController.text.trim();
@@ -558,12 +752,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SnackBar(
                       content: Text('Added "$name" to saved devices'),
                       behavior: SnackBarBehavior.floating,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                      ),
                     ),
                   );
                 }
               },
-              child: const Text('Save Device', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              child: const Text(
+                'Save Device',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ],
         ),
@@ -579,21 +781,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Forget Device?',
-          style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.bold),
+          style: TextStyle(
+            color: AppTheme.textPrimaryOf(context),
+            fontWeight: FontWeight.bold,
+          ),
         ),
         content: Text(
           'Are you sure you want to forget "${device.name}"? You will be prompted to approve incoming transfers from it in the future.',
-          style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+          style: TextStyle(
+            color: AppTheme.textSecondaryOf(context),
+            fontSize: 13,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.accentDanger,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: () {
               settings.removeSavedDevice(device.id);
@@ -602,11 +815,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 SnackBar(
                   content: Text('Forgot "${device.name}"'),
                   behavior: SnackBarBehavior.floating,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
               );
             },
-            child: const Text('Forget', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Forget',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),
@@ -635,7 +856,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       appBar: AppBar(
         title: const Text(
           'Settings',
-          style: TextStyle(fontWeight: FontWeight.w900, color: AppTheme.accentPrimary, letterSpacing: -0.5),
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            color: AppTheme.accentPrimary,
+            letterSpacing: -0.5,
+          ),
         ),
       ),
       body: ListView(
@@ -648,12 +873,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
               decoration: BoxDecoration(
                 color: AppTheme.accentDanger.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppTheme.accentDanger.withValues(alpha: 0.35)),
+                border: Border.all(
+                  color: AppTheme.accentDanger.withValues(alpha: 0.35),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  const Icon(Icons.shield_outlined, color: AppTheme.accentDanger, size: 22),
+                  const Icon(
+                    Icons.shield_outlined,
+                    color: AppTheme.accentDanger,
+                    size: 22,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -661,18 +892,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         const Text(
                           'Security Alert',
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.accentDanger),
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                            color: AppTheme.accentDanger,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           'A corrupted or rolled-back saved devices store file was detected and quarantined (${settings.quarantinedFiles.join(", ")}). Saved device settings have been initialized safely.',
-                          style: TextStyle(fontSize: 12, color: AppTheme.textPrimaryOf(context), height: 1.3),
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textPrimaryOf(context),
+                            height: 1.3,
+                          ),
                         ),
                       ],
                     ),
                   ),
                   IconButton(
-                    icon: Icon(Icons.close, size: 18, color: AppTheme.textSecondaryOf(context)),
+                    icon: Icon(
+                      Icons.close,
+                      size: 18,
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
                     tooltip: 'Dismiss',
                     onPressed: settings.dismissQuarantineAlert,
                   ),
@@ -687,34 +930,84 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           _buildCard([
             ListTile(
-              leading: const Icon(Icons.badge_outlined, size: 22, color: AppTheme.accentPrimary),
-              title: Text('Device Name', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: Text(settings.deviceName, style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12)),
-              trailing: Icon(Icons.edit, color: AppTheme.textSecondaryOf(context), size: 18),
+              leading: const Icon(
+                Icons.badge_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'Device Name',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text(
+                settings.deviceName,
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: Icon(
+                Icons.edit,
+                color: AppTheme.textSecondaryOf(context),
+                size: 18,
+              ),
               onTap: () => _editDeviceName(settings),
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.palette_outlined, size: 22, color: AppTheme.accentPrimary),
-              title: Text('Theme', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
+              leading: const Icon(
+                Icons.palette_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'Theme',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
               subtitle: Text(
                 settings.themeMode == ThemeMode.system
                     ? 'System'
                     : settings.themeMode == ThemeMode.light
-                        ? 'Light'
-                        : 'Dark',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                    ? 'Light'
+                    : 'Dark',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
               ),
-              trailing: Icon(Icons.chevron_right, color: AppTheme.textSecondaryOf(context)),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppTheme.textSecondaryOf(context),
+              ),
               onTap: () => _showThemeBottomSheet(settings),
             ),
             _divider(),
             ListTile(
               leading: const AppFolderIcon(size: 22),
-              title: Text('Receive folder', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
+              title: Text(
+                'Receive folder',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
               subtitle: Text(
-                settings.customReceiveFolder != null ? settings.customReceiveFolder! : 'Downloads/Plenum (default)',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                settings.customReceiveFolder != null
+                    ? settings.customReceiveFolder!
+                    : 'Downloads/Plenum (default)',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -724,11 +1017,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       tooltip: 'Reset to default folder',
                       onPressed: () => settings.setCustomReceiveFolder(null),
                     )
-                  : Icon(Icons.chevron_right, color: AppTheme.textSecondaryOf(context)),
+                  : Icon(
+                      Icons.chevron_right,
+                      color: AppTheme.textSecondaryOf(context),
+                    ),
               onTap: () async {
                 try {
-                  final String? selectedDirectory = await FilePicker.getDirectoryPath();
-                  if (selectedDirectory != null && selectedDirectory.isNotEmpty) {
+                  final String? selectedDirectory =
+                      await FilePicker.getDirectoryPath();
+                  if (selectedDirectory != null &&
+                      selectedDirectory.isNotEmpty) {
                     await settings.setCustomReceiveFolder(selectedDirectory);
                   }
                 } catch (e) {
@@ -749,14 +1047,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           _buildCard([
             SwitchListTile(
-              secondary: const Icon(Icons.verified_user_outlined, size: 22, color: AppTheme.accentPrimary),
+              secondary: const Icon(
+                Icons.verified_user_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
               title: Text(
                 'Auto-accept files',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'Automatically receive incoming files from all devices',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
               ),
               value: settings.autoAccept,
               activeThumbColor: AppTheme.accentPrimary,
@@ -764,14 +1073,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             _divider(),
             SwitchListTile(
-              secondary: const Icon(Icons.pin_outlined, size: 22, color: AppTheme.accentPrimary),
+              secondary: const Icon(
+                Icons.pin_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
               title: Text(
                 'Require PIN for incoming',
-                style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14),
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
                 'Senders must enter a one-time code to connect',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
               ),
               value: settings.requirePin,
               activeThumbColor: AppTheme.accentPrimary,
@@ -779,12 +1099,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.history_outlined, size: 22, color: AppTheme.accentPrimary),
-              title: Text('Transfer history', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: Text('View past sent and received files', style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12)),
-              trailing: Icon(Icons.chevron_right, color: AppTheme.textSecondaryOf(context)),
+              leading: const Icon(
+                Icons.history_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'Transfer history',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text(
+                'View past sent and received files',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppTheme.textSecondaryOf(context),
+              ),
               onTap: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => const TransferHistoryScreen()));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const TransferHistoryScreen(),
+                  ),
+                );
               },
             ),
           ]),
@@ -796,7 +1141,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Saved Devices',
             action: TextButton.icon(
               onPressed: () => _scanAndAddDevice(settings),
-              icon: const Icon(Icons.qr_code_scanner, size: 18, color: AppTheme.accentPrimary),
+              icon: const Icon(
+                Icons.qr_code_scanner,
+                size: 18,
+                color: AppTheme.accentPrimary,
+              ),
               label: const Text(
                 'Scan QR',
                 style: TextStyle(
@@ -806,7 +1155,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
@@ -828,31 +1180,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Icon(
                       Icons.devices_outlined,
                       size: 38,
-                      color: AppTheme.textSecondaryOf(context).withValues(alpha: 0.5),
+                      color: AppTheme.textSecondaryOf(
+                        context,
+                      ).withValues(alpha: 0.5),
                     ),
                     const SizedBox(height: 10),
                     Text(
                       'No saved devices yet',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.textPrimaryOf(context), fontSize: 14),
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.textPrimaryOf(context),
+                        fontSize: 14,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       "Scan a device's QR code or tap Save Device after a transfer.",
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                      style: TextStyle(
+                        color: AppTheme.textSecondaryOf(context),
+                        fontSize: 12,
+                      ),
                     ),
                     const SizedBox(height: 14),
                     ElevatedButton.icon(
                       onPressed: () => _scanAndAddDevice(settings),
-                      icon: const Icon(Icons.qr_code_scanner, size: 18, color: Colors.white),
+                      icon: const Icon(
+                        Icons.qr_code_scanner,
+                        size: 18,
+                        color: Colors.white,
+                      ),
                       label: const Text(
                         'Scan Device QR',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.accentPrimary,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 10,
+                        ),
                       ),
                     ),
                   ],
@@ -869,21 +1242,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     if (index > 0) _divider(),
                     ListTile(
                       leading: CircleAvatar(
-                        backgroundColor: AppTheme.accentPrimary.withValues(alpha: 0.15),
-                        child: Icon(_deviceIconForPlatform(device.platform), color: AppTheme.accentPrimary, size: 20),
+                        backgroundColor: AppTheme.accentPrimary.withValues(
+                          alpha: 0.15,
+                        ),
+                        child: Icon(
+                          _deviceIconForPlatform(device.platform),
+                          color: AppTheme.accentPrimary,
+                          size: 20,
+                        ),
                       ),
                       title: Text(
                         device.name,
-                        style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.textPrimaryOf(context), fontSize: 14),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: AppTheme.textPrimaryOf(context),
+                          fontSize: 14,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                       subtitle: Text(
                         'Saved Device',
-                        style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                        style: TextStyle(
+                          color: AppTheme.textSecondaryOf(context),
+                          fontSize: 12,
+                        ),
                       ),
                       trailing: PopupMenuButton<String>(
-                        icon: Icon(Icons.more_vert, size: 20, color: AppTheme.textSecondaryOf(context)),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        icon: Icon(
+                          Icons.more_vert,
+                          size: 20,
+                          color: AppTheme.textSecondaryOf(context),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
                         color: AppTheme.bgCardOf(context),
                         tooltip: 'Forget device',
                         onSelected: (val) {
@@ -896,9 +1288,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             value: 'forget',
                             child: Row(
                               children: [
-                                const Icon(Icons.delete_outline, size: 18, color: AppTheme.accentDanger),
+                                const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: AppTheme.accentDanger,
+                                ),
                                 const SizedBox(width: 8),
-                                const Text('Forget device', style: TextStyle(color: AppTheme.accentDanger, fontSize: 13)),
+                                const Text(
+                                  'Forget device',
+                                  style: TextStyle(
+                                    color: AppTheme.accentDanger,
+                                    fontSize: 13,
+                                  ),
+                                ),
                               ],
                             ),
                           ),
@@ -913,31 +1315,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 24),
 
           // 4. Advanced Section
-          _buildSectionHeader('Advanced', subtitle: 'For self-hosted relays and manual pairing.'),
+          _buildSectionHeader(
+            'Advanced',
+            subtitle: 'For self-hosted relays and manual pairing.',
+          ),
           const SizedBox(height: 8),
           _buildCard([
             ListTile(
-              leading: const Icon(Icons.qr_code_scanner, size: 22, color: AppTheme.accentPrimary),
-              title: Text('Pair a device via QR', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: Text('Scan remote device QR code to pair', style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12)),
-              trailing: Icon(Icons.chevron_right, color: AppTheme.textSecondaryOf(context)),
+              leading: const Icon(
+                Icons.qr_code_scanner,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'Pair a device via QR',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text(
+                'Scan remote device QR code to pair',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppTheme.textSecondaryOf(context),
+              ),
               onTap: () => _scanAndAddDevice(settings),
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.add_link_outlined, size: 22, color: AppTheme.accentPrimary),
-              title: Text('Pair a device manually', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: Text('Enter public key and details directly', style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12)),
-              trailing: Icon(Icons.chevron_right, color: AppTheme.textSecondaryOf(context)),
+              leading: const Icon(
+                Icons.add_link_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'Pair a device manually',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text(
+                'Enter public key and details directly',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppTheme.textSecondaryOf(context),
+              ),
               onTap: () => _showAddDeviceDialog(settings),
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.dns_outlined, size: 22, color: AppTheme.accentPrimary),
-              title: Text('Relay Server URL', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
+              leading: const Icon(
+                Icons.dns_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'Relay Server URL',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
               subtitle: Text(
-                settings.customRelayServerUrl ?? 'Default (${PlenumConfig.relayServerUrl})',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                settings.customRelayServerUrl ??
+                    'Default (${PlenumConfig.relayServerUrl})',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -947,16 +1407,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       tooltip: 'Reset to default relay',
                       onPressed: () => settings.setRelayServerUrl(null),
                     )
-                  : Icon(Icons.edit, color: AppTheme.textSecondaryOf(context), size: 18),
+                  : Icon(
+                      Icons.edit,
+                      color: AppTheme.textSecondaryOf(context),
+                      size: 18,
+                    ),
               onTap: () => _editRelayServerUrl(settings),
             ),
             _divider(),
             ListTile(
-              leading: const Icon(Icons.alt_route_outlined, size: 22, color: AppTheme.accentPrimary),
-              title: Text('Relay Fallback IPs', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
+              leading: const Icon(
+                Icons.alt_route_outlined,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'Relay Fallback IPs',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
               subtitle: Text(
-                settings.customRelayFallbackIps ?? 'Default (${PlenumConfig.defaultRelayFallbackIps.join(", ")})',
-                style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                settings.customRelayFallbackIps ??
+                    'Default (${PlenumConfig.defaultRelayFallbackIps.join(", ")})',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -966,7 +1445,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       tooltip: 'Reset to default fallback IPs',
                       onPressed: () => settings.setRelayFallbackIps(null),
                     )
-                  : Icon(Icons.edit, color: AppTheme.textSecondaryOf(context), size: 18),
+                  : Icon(
+                      Icons.edit,
+                      color: AppTheme.textSecondaryOf(context),
+                      size: 18,
+                    ),
               onTap: () => _editRelayFallbackIps(settings),
             ),
           ]),
@@ -978,12 +1461,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           _buildCard([
             ListTile(
-              leading: const Icon(Icons.info_outline, size: 22, color: AppTheme.accentPrimary),
-              title: Text('About Plenum', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: Text('Version, privacy, and support', style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12)),
-              trailing: Icon(Icons.chevron_right, color: AppTheme.textSecondaryOf(context)),
+              leading: const Icon(
+                Icons.info_outline,
+                size: 22,
+                color: AppTheme.accentPrimary,
+              ),
+              title: Text(
+                'About Plenum',
+                style: TextStyle(
+                  color: AppTheme.textPrimaryOf(context),
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+              subtitle: Text(
+                'Version, privacy, and support',
+                style: TextStyle(
+                  color: AppTheme.textSecondaryOf(context),
+                  fontSize: 12,
+                ),
+              ),
+              trailing: Icon(
+                Icons.chevron_right,
+                color: AppTheme.textSecondaryOf(context),
+              ),
               onTap: () {
-                Navigator.push(context, MaterialPageRoute(builder: (context) => const AboutScreen()));
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const AboutScreen()),
+                );
               },
             ),
           ]),
@@ -1023,7 +1529,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ],
         ),
-        if (action != null) action,
+        ?action,
       ],
     );
   }
@@ -1040,6 +1546,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _divider() {
-    return Divider(height: 1, thickness: 1, color: AppTheme.borderColorOf(context));
+    return Divider(
+      height: 1,
+      thickness: 1,
+      color: AppTheme.borderColorOf(context),
+    );
   }
 }

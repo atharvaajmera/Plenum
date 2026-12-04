@@ -39,7 +39,7 @@ async fn send_signal(
     msg: &SignalMessage,
 ) {
     let json = msg.to_json().expect("serialize signal");
-    ws.send(WsMessage::Text(json.into()))
+    ws.send(WsMessage::Text(json))
         .await
         .expect("send ws message");
 }

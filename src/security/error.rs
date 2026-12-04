@@ -54,23 +54,38 @@ impl fmt::Display for SecurityError {
             Self::IdentityNotFound => write!(f, "identity file not found"),
             Self::CorruptIdentity(msg) => write!(f, "corrupted identity quarantined: {msg}"),
             Self::RollbackDetected { expected, found } => {
-                write!(f, "rollback detected: expected counter >= {expected}, found {found}")
+                write!(
+                    f,
+                    "rollback detected: expected counter >= {expected}, found {found}"
+                )
             }
             Self::CorruptTrustStore(msg) => write!(f, "corrupted trust store quarantined: {msg}"),
             Self::RollbackTrustStore { expected, found } => {
-                write!(f, "trust store rollback detected: expected counter >= {expected}, found {found}")
+                write!(
+                    f,
+                    "trust store rollback detected: expected counter >= {expected}, found {found}"
+                )
             }
             Self::InvalidFilename(msg) => write!(f, "invalid filename: {msg}"),
             Self::AtomicMoveFailed(msg) => write!(f, "atomic non-replacing move failed: {msg}"),
-            Self::InsufficientStorage { required, available } => {
-                write!(f, "insufficient storage: required {required} bytes, available {available} bytes")
+            Self::InsufficientStorage {
+                required,
+                available,
+            } => {
+                write!(
+                    f,
+                    "insufficient storage: required {required} bytes, available {available} bytes"
+                )
             }
             Self::QuotaExceeded(msg) => write!(f, "quota exceeded: {msg}"),
             Self::PeerRevoked => write!(f, "peer is revoked"),
             Self::PolicyRejected(msg) => write!(f, "policy rejected: {msg}"),
             Self::Serialization(msg) => write!(f, "serialization error: {msg}"),
             Self::NonContributoryKeyExchange => {
-                write!(f, "non-contributory Diffie-Hellman key exchange (low-order point rejected)")
+                write!(
+                    f,
+                    "non-contributory Diffie-Hellman key exchange (low-order point rejected)"
+                )
             }
             Self::ConfirmMacMismatch => write!(f, "pairing confirmation MAC mismatch"),
             Self::PairingDeclined(msg) => write!(f, "pairing declined: {msg}"),

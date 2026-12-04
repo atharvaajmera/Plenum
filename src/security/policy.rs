@@ -19,13 +19,15 @@ pub const DEFAULT_MAX_GLOBAL_BYTES_PER_HOUR: u64 = 10 * 1024 * 1024 * 1024; // 1
 // 1. Strict Filename Validation
 const WINDOWS_RESERVED_STEMS: &[&str] = &[
     "con", "prn", "aux", "nul", "conin$", "conout$", "com1", "com2", "com3", "com4", "com5",
-    "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7",
-    "lpt8", "lpt9", "com¹", "com²", "com³", "lpt¹", "lpt²", "lpt³",
+    "com6", "com7", "com8", "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8",
+    "lpt9", "com¹", "com²", "com³", "lpt¹", "lpt²", "lpt³",
 ];
 
 pub fn validate_filename(name: &str) -> Result<String, SecurityError> {
     if name.is_empty() {
-        return Err(SecurityError::InvalidFilename("filename cannot be empty".to_string()));
+        return Err(SecurityError::InvalidFilename(
+            "filename cannot be empty".to_string(),
+        ));
     }
 
     if name.len() > 255 {
@@ -66,7 +68,8 @@ pub fn validate_filename(name: &str) -> Result<String, SecurityError> {
         match ch {
             '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' => {
                 return Err(SecurityError::InvalidFilename(
-                    "filename contains forbidden Unicode bidirectional override character".to_string(),
+                    "filename contains forbidden Unicode bidirectional override character"
+                        .to_string(),
                 ));
             }
             _ => {}
@@ -171,7 +174,11 @@ fn platform_atomic_move_noreplace(src: &Path, dst: &Path) -> Result<(), Security
 
     // MoveFileExW with dwFlags = 0 (without MOVEFILE_REPLACE_EXISTING)
     let res = unsafe {
-        windows_sys::Win32::Storage::FileSystem::MoveFileExW(src_wide.as_ptr(), dst_wide.as_ptr(), 0)
+        windows_sys::Win32::Storage::FileSystem::MoveFileExW(
+            src_wide.as_ptr(),
+            dst_wide.as_ptr(),
+            0,
+        )
     };
 
     if res != 0 {
@@ -283,6 +290,7 @@ impl PolicyEngine {
     }
 
     /// Evaluate an incoming transfer against the authorization policy matrix.
+    #[allow(clippy::too_many_arguments)]
     pub fn evaluate(
         &self,
         sender_pk: &[u8; 32],

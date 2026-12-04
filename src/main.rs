@@ -88,7 +88,12 @@ impl plenum::app::EventSink for CliEventSink {
                 _ => self.println(message),
             },
             PlenumEvent::Transfer(event) => match event {
-                TransferEvent::Listening { port, pin, public_key, .. } => {
+                TransferEvent::Listening {
+                    port,
+                    pin,
+                    public_key,
+                    ..
+                } => {
                     self.println(format!("Local listener active on port {port}"));
                     if let Some(pin) = pin {
                         self.println(format!("Pairing PIN: {pin}"));
@@ -302,7 +307,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } else if target.contains(':') {
                 let parts: Vec<&str> = target.split(':').collect();
                 let ip = parts[0].to_string();
-                let port = parts.get(1).and_then(|p| p.parse::<u16>().ok()).unwrap_or(0);
+                let port = parts
+                    .get(1)
+                    .and_then(|p| p.parse::<u16>().ok())
+                    .unwrap_or(0);
                 UnifiedSharePayload {
                     version: 1,
                     room_code: generate_room_code(),

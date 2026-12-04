@@ -23,7 +23,8 @@ fn test_unified_payload_roundtrip() {
 
 #[test]
 fn test_unified_payload_minimal_room_uri() {
-    let parsed = UnifiedSharePayload::parse_uri("plenum://v1/connect?r=ABCDEF123").expect("Failed room URI");
+    let parsed =
+        UnifiedSharePayload::parse_uri("plenum://v1/connect?r=ABCDEF123").expect("Failed room URI");
     assert_eq!(parsed.room_code, "ABCDEF123");
     assert!(parsed.lan_ips.is_empty());
     assert_eq!(parsed.port, 0);
@@ -63,4 +64,3 @@ fn test_unified_payload_with_public_key_roundtrip() {
     let parsed_alias = UnifiedSharePayload::parse_uri(&alias_uri).expect("Parse pub alias");
     assert_eq!(parsed_alias.public_key.as_deref(), Some(hex_key));
 }
-

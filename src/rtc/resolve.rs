@@ -1,6 +1,6 @@
 //! DNS-sinkhole fallback addressing for the official Plenum relay.
-use std::sync::{OnceLock, RwLock};
 use crate::signaling::IceServer;
+use std::sync::{OnceLock, RwLock};
 
 pub const RELAY_HOST: &str = "relay.plenumonline.me";
 
@@ -67,10 +67,10 @@ pub fn set_remote_fallback_ips(ips: Vec<String>) {
 /// 5. Embedded `RELAY_FALLBACK_IPS`
 pub fn get_fallback_ips() -> Vec<String> {
     // 1. Custom settings / CLI override
-    if let Ok(custom) = custom_fallback_storage().read() {
-        if !custom.is_empty() {
-            return custom.clone();
-        }
+    if let Ok(custom) = custom_fallback_storage().read()
+        && !custom.is_empty()
+    {
+        return custom.clone();
     }
 
     // 2. Runtime environment variable
@@ -86,10 +86,10 @@ pub fn get_fallback_ips() -> Vec<String> {
     }
 
     // 3. Remotely fetched config
-    if let Ok(remote) = remote_fallback_storage().read() {
-        if !remote.is_empty() {
-            return remote.clone();
-        }
+    if let Ok(remote) = remote_fallback_storage().read()
+        && !remote.is_empty()
+    {
+        return remote.clone();
     }
 
     // 4. Build-time environment variable
@@ -105,10 +105,7 @@ pub fn get_fallback_ips() -> Vec<String> {
     }
 
     // 5. Default embedded fallback
-    RELAY_FALLBACK_IPS
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+    RELAY_FALLBACK_IPS.iter().map(|s| s.to_string()).collect()
 }
 
 pub fn fallback_applies(url: &str) -> bool {
@@ -171,13 +168,13 @@ pub async fn fetch_and_apply_remote_relay_config(url: Option<&str>) -> Option<Re
         .build()
         .ok()?;
     let resp = client.get(target_url).send().await.ok()?;
-    if resp.status().is_success() {
-        if let Ok(config) = resp.json::<RelayConfig>().await {
-            if !config.fallback_ips.is_empty() {
-                set_remote_fallback_ips(config.fallback_ips.clone());
-            }
-            return Some(config);
+    if resp.status().is_success()
+        && let Ok(config) = resp.json::<RelayConfig>().await
+    {
+        if !config.fallback_ips.is_empty() {
+            set_remote_fallback_ips(config.fallback_ips.clone());
         }
+        return Some(config);
     }
     None
 }

@@ -136,20 +136,14 @@ pub fn generate_archive_name(paths: &[PathBuf]) -> String {
     }
 
     if paths.len() == 1 && paths[0].is_dir() {
-        let dir_name = paths[0]
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy();
+        let dir_name = paths[0].file_name().unwrap_or_default().to_string_lossy();
         if !dir_name.is_empty() {
             return format!("{dir_name}.zip");
         }
     }
 
     let first = &paths[0];
-    let stem = first
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy();
+    let stem = first.file_stem().unwrap_or_default().to_string_lossy();
 
     if paths.len() > 1 && !stem.is_empty() {
         format!("{stem}_and_{}_more.zip", paths.len() - 1)
@@ -224,7 +218,9 @@ pub fn prepare_payload<S: EventSink>(
     sink: &mut S,
 ) -> Result<PreparedPayload, AppError> {
     if paths.is_empty() {
-        return Err(AppError::InvalidRequest("No files specified to send".into()));
+        return Err(AppError::InvalidRequest(
+            "No files specified to send".into(),
+        ));
     }
 
     // Verify all specified paths exist before doing any work
@@ -374,7 +370,8 @@ pub fn prepare_payload<S: EventSink>(
             zip.start_file(&entry.zip_path, options)
                 .map_err(|e| AppError::Io(std::io::Error::other(e)))?;
 
-            let mut input_file = BufReader::with_capacity(128 * 1024, File::open(&entry.disk_path)?);
+            let mut input_file =
+                BufReader::with_capacity(128 * 1024, File::open(&entry.disk_path)?);
             loop {
                 if control.is_cancelled() {
                     return Err(AppError::Cancelled);
@@ -390,7 +387,9 @@ pub fn prepare_payload<S: EventSink>(
         }
     }
 
-    let mut buf_writer = zip.finish().map_err(|e| AppError::Io(std::io::Error::other(e)))?;
+    let mut buf_writer = zip
+        .finish()
+        .map_err(|e| AppError::Io(std::io::Error::other(e)))?;
     buf_writer.flush()?;
     drop(buf_writer);
 
@@ -422,7 +421,8 @@ mod tests {
 
     #[test]
     fn test_single_file_bypass() {
-        let temp_dir = std::env::temp_dir().join(format!("plenum_test_bypass_{}", rand::random::<u32>()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("plenum_test_bypass_{}", rand::random::<u32>()));
         let _ = fs::create_dir_all(&temp_dir);
         let test_file = temp_dir.join("hello.txt");
         fs::write(&test_file, b"Hello world").unwrap();
@@ -430,9 +430,14 @@ mod tests {
         let control = SessionControl::new();
         let mut sink = DummySink;
 
-        let payload = prepare_payload(&[test_file.clone()], &control, &mut sink).expect("prepare payload");
+        let payload = prepare_payload(std::slice::from_ref(&test_file), &control, &mut sink)
+            .expect("prepare payload");
         match payload {
-            PreparedPayload::Direct { path, file_name, file_size } => {
+            PreparedPayload::Direct {
+                path,
+                file_name,
+                file_size,
+            } => {
                 assert_eq!(path, test_file);
                 assert_eq!(file_name, "hello.txt");
                 assert_eq!(file_size, 11);
@@ -445,7 +450,8 @@ mod tests {
 
     #[test]
     fn test_multi_file_packaging_and_cleanup() {
-        let temp_dir = std::env::temp_dir().join(format!("plenum_test_multi_{}", rand::random::<u32>()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("plenum_test_multi_{}", rand::random::<u32>()));
         let _ = fs::create_dir_all(&temp_dir);
         let file1 = temp_dir.join("file1.txt");
         let file2 = temp_dir.join("file2.txt");
@@ -455,35 +461,48 @@ mod tests {
         let control = SessionControl::new();
         let mut sink = DummySink;
 
-        let payload = prepare_payload(&[file1.clone(), file2.clone()], &control, &mut sink).expect("prepare multi payload");
+        let payload = prepare_payload(&[file1.clone(), file2.clone()], &control, &mut sink)
+            .expect("prepare multi payload");
         let archive_path = match payload {
-            PreparedPayload::Archived { ref guard, ref display_name, file_size } => {
+            PreparedPayload::Archived {
+                ref guard,
+                ref display_name,
+                file_size,
+            } => {
                 assert!(display_name.contains("file1_and_1_more.zip"));
                 assert!(file_size > 0);
                 assert!(guard.path().exists());
                 guard.path().to_path_buf()
             }
-            PreparedPayload::Direct { .. } => panic!("Expected Archived payload for multiple files"),
+            PreparedPayload::Direct { .. } => {
+                panic!("Expected Archived payload for multiple files")
+            }
         };
 
         // Validate ZIP contents
         let zip_file = File::open(&archive_path).expect("open zip");
         let mut zip = zip::ZipArchive::new(zip_file).expect("read zip archive");
         assert_eq!(zip.len(), 2);
-        let file_names: Vec<String> = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().to_string()).collect();
+        let file_names: Vec<String> = (0..zip.len())
+            .map(|i| zip.by_index(i).unwrap().name().to_string())
+            .collect();
         assert!(file_names.contains(&"file1.txt".to_string()));
         assert!(file_names.contains(&"file2.txt".to_string()));
 
         // Drop payload to trigger RAII TempArchiveGuard deletion
         drop(payload);
-        assert!(!archive_path.exists(), "Temporary archive must be deleted on drop");
+        assert!(
+            !archive_path.exists(),
+            "Temporary archive must be deleted on drop"
+        );
 
         let _ = fs::remove_dir_all(&temp_dir);
     }
 
     #[test]
     fn test_folder_packaging() {
-        let temp_dir = std::env::temp_dir().join(format!("plenum_test_dir_{}", rand::random::<u32>()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("plenum_test_dir_{}", rand::random::<u32>()));
         let folder = temp_dir.join("my_project");
         let sub = folder.join("sub");
         fs::create_dir_all(&sub).unwrap();
@@ -493,9 +512,14 @@ mod tests {
         let control = SessionControl::new();
         let mut sink = DummySink;
 
-        let payload = prepare_payload(&[folder.clone()], &control, &mut sink).expect("prepare folder payload");
+        let payload = prepare_payload(std::slice::from_ref(&folder), &control, &mut sink)
+            .expect("prepare folder payload");
         let archive_path = match payload {
-            PreparedPayload::Archived { ref guard, ref display_name, file_size } => {
+            PreparedPayload::Archived {
+                ref guard,
+                ref display_name,
+                file_size,
+            } => {
                 assert_eq!(display_name, "my_project.zip");
                 assert!(file_size > 0);
                 assert!(guard.path().exists());
@@ -506,9 +530,15 @@ mod tests {
 
         let zip_file = File::open(&archive_path).expect("open zip");
         let mut zip = zip::ZipArchive::new(zip_file).expect("read zip archive");
-        let file_names: Vec<String> = (0..zip.len()).map(|i| zip.by_index(i).unwrap().name().to_string()).collect();
+        let file_names: Vec<String> = (0..zip.len())
+            .map(|i| zip.by_index(i).unwrap().name().to_string())
+            .collect();
         assert!(file_names.iter().any(|n| n.contains("my_project/root.txt")));
-        assert!(file_names.iter().any(|n| n.contains("my_project/sub/nested.txt")));
+        assert!(
+            file_names
+                .iter()
+                .any(|n| n.contains("my_project/sub/nested.txt"))
+        );
 
         drop(payload);
         assert!(!archive_path.exists());
@@ -518,7 +548,8 @@ mod tests {
 
     #[test]
     fn test_cancellation_during_packaging() {
-        let temp_dir = std::env::temp_dir().join(format!("plenum_test_cancel_{}", rand::random::<u32>()));
+        let temp_dir =
+            std::env::temp_dir().join(format!("plenum_test_cancel_{}", rand::random::<u32>()));
         let _ = fs::create_dir_all(&temp_dir);
         let file1 = temp_dir.join("f1.bin");
         let file2 = temp_dir.join("f2.bin");

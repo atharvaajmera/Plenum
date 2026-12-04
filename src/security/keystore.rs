@@ -1,11 +1,11 @@
 //! OS-Keystore Envelope Encryption & Rollback Counter Abstraction.
 
-use std::collections::HashMap;
-use std::sync::RwLock;
 use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Nonce};
 use argon2::Argon2;
 use rand::RngCore;
+use std::collections::HashMap;
+use std::sync::RwLock;
 
 use crate::security::error::SecurityError;
 
@@ -59,10 +59,10 @@ impl Default for WindowsKeystore {
 #[cfg(windows)]
 impl KeystoreProvider for WindowsKeystore {
     fn get_or_create_key(&self, key_name: &str) -> Result<[u8; 32], SecurityError> {
-        use windows_sys::Win32::Foundation::{GetLastError, ERROR_NOT_FOUND};
+        use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, GetLastError};
         use windows_sys::Win32::Security::Credentials::{
-            CredFree, CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE,
-            CRED_TYPE_GENERIC,
+            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW,
+            CredWriteW,
         };
 
         let target_str = format!("{}{}", self.prefix, key_name);
@@ -74,8 +74,7 @@ impl KeystoreProvider for WindowsKeystore {
                 && !cred_ptr.is_null()
             {
                 let blob_size = (*cred_ptr).CredentialBlobSize as usize;
-                let blob_slice =
-                    std::slice::from_raw_parts((*cred_ptr).CredentialBlob, blob_size);
+                let blob_slice = std::slice::from_raw_parts((*cred_ptr).CredentialBlob, blob_size);
 
                 // The stored credential is DPAPI-protected bytes
                 let unprotected = self.unprotect(blob_slice);
@@ -132,7 +131,7 @@ impl KeystoreProvider for WindowsKeystore {
     fn protect(&self, plaintext: &[u8]) -> Result<Vec<u8>, SecurityError> {
         use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
         use windows_sys::Win32::Security::Cryptography::{
-            CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+            CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptProtectData,
         };
 
         if plaintext.is_empty() {
@@ -168,8 +167,7 @@ impl KeystoreProvider for WindowsKeystore {
                 )));
             }
 
-            let slice =
-                std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
+            let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
             let protected_bytes = slice.to_vec();
             LocalFree(out_blob.pbData as _);
             Ok(protected_bytes)
@@ -179,7 +177,7 @@ impl KeystoreProvider for WindowsKeystore {
     fn unprotect(&self, ciphertext: &[u8]) -> Result<Vec<u8>, SecurityError> {
         use windows_sys::Win32::Foundation::{GetLastError, LocalFree};
         use windows_sys::Win32::Security::Cryptography::{
-            CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+            CRYPT_INTEGER_BLOB, CRYPTPROTECT_UI_FORBIDDEN, CryptUnprotectData,
         };
 
         if ciphertext.is_empty() {
@@ -213,8 +211,7 @@ impl KeystoreProvider for WindowsKeystore {
                 )));
             }
 
-            let slice =
-                std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
+            let slice = std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize);
             let unprotected_bytes = slice.to_vec();
             LocalFree(out_blob.pbData as _);
             Ok(unprotected_bytes)
@@ -222,9 +219,9 @@ impl KeystoreProvider for WindowsKeystore {
     }
 
     fn get_monotonic_counter(&self) -> Result<Option<u64>, SecurityError> {
-        use windows_sys::Win32::Foundation::{GetLastError, ERROR_NOT_FOUND};
+        use windows_sys::Win32::Foundation::{ERROR_NOT_FOUND, GetLastError};
         use windows_sys::Win32::Security::Credentials::{
-            CredFree, CredReadW, CREDENTIALW, CRED_TYPE_GENERIC,
+            CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW,
         };
 
         let target_str = format!("{}MonotonicCounter", self.prefix);
@@ -236,8 +233,7 @@ impl KeystoreProvider for WindowsKeystore {
                 && !cred_ptr.is_null()
             {
                 let blob_size = (*cred_ptr).CredentialBlobSize as usize;
-                let blob_slice =
-                    std::slice::from_raw_parts((*cred_ptr).CredentialBlob, blob_size);
+                let blob_slice = std::slice::from_raw_parts((*cred_ptr).CredentialBlob, blob_size);
 
                 let result = if blob_slice.len() == 8 {
                     let mut bytes = [0u8; 8];
@@ -265,7 +261,7 @@ impl KeystoreProvider for WindowsKeystore {
     fn set_monotonic_counter(&self, counter: u64) -> Result<(), SecurityError> {
         use windows_sys::Win32::Foundation::GetLastError;
         use windows_sys::Win32::Security::Credentials::{
-            CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+            CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
         };
 
         let target_str = format!("{}MonotonicCounter", self.prefix);
@@ -332,8 +328,8 @@ impl PassphraseKeystore {
         if let Ok(dir) = std::env::var("CREDENTIALS_DIRECTORY") {
             let path = std::path::Path::new(&dir).join("plenum_keystore_passphrase");
             if path.exists() {
-                let content = std::fs::read_to_string(&path)
-                    .map_err(|e| SecurityError::Io(e.to_string()))?;
+                let content =
+                    std::fs::read_to_string(&path).map_err(|e| SecurityError::Io(e.to_string()))?;
                 return Self::from_passphrase(content.trim());
             }
         }

@@ -17,7 +17,13 @@ class TransferHistoryScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Transfer History', style: TextStyle(color: AppTheme.textPrimaryOf(context), fontSize: 18)),
+        title: Text(
+          'Transfer History',
+          style: TextStyle(
+            color: AppTheme.textPrimaryOf(context),
+            fontSize: 18,
+          ),
+        ),
         actions: history.isNotEmpty
             ? [
                 IconButton(
@@ -28,24 +34,42 @@ class TransferHistoryScreen extends StatelessWidget {
                       context: context,
                       builder: (ctx) => AlertDialog(
                         backgroundColor: AppTheme.bgCardOf(context),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                         title: Text(
                           'Clear Transfer History',
-                          style: TextStyle(color: AppTheme.textPrimaryOf(context), fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            color: AppTheme.textPrimaryOf(context),
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         content: Text(
                           'Are you sure you want to clear all past transfer records?',
-                          style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 13),
+                          style: TextStyle(
+                            color: AppTheme.textSecondaryOf(context),
+                            fontSize: 13,
+                          ),
                         ),
                         actions: [
                           TextButton(
                             onPressed: () => Navigator.pop(ctx, false),
-                            child: Text('Cancel', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+                            child: Text(
+                              'Cancel',
+                              style: TextStyle(
+                                color: AppTheme.textSecondaryOf(context),
+                              ),
+                            ),
                           ),
                           TextButton(
                             onPressed: () => Navigator.pop(ctx, true),
-                            style: TextButton.styleFrom(foregroundColor: AppTheme.accentDanger),
-                            child: const Text('Clear', style: TextStyle(fontWeight: FontWeight.bold)),
+                            style: TextButton.styleFrom(
+                              foregroundColor: AppTheme.accentDanger,
+                            ),
+                            child: const Text(
+                              'Clear',
+                              style: TextStyle(fontWeight: FontWeight.bold),
+                            ),
                           ),
                         ],
                       ),
@@ -60,7 +84,10 @@ class TransferHistoryScreen extends StatelessWidget {
       ),
       body: history.isEmpty
           ? Center(
-              child: Text('No past transfers', style: TextStyle(color: AppTheme.textSecondaryOf(context))),
+              child: Text(
+                'No past transfers',
+                style: TextStyle(color: AppTheme.textSecondaryOf(context)),
+              ),
             )
           : ListView.builder(
               itemCount: history.length,
@@ -71,13 +98,21 @@ class TransferHistoryScreen extends StatelessWidget {
                 final size = item['size'] ?? 0;
                 final peer = item['peerName'] ?? 'Unknown device';
                 final path = item['path'];
-                final timestamp = item['timestamp'] != null ? DateTime.parse(item['timestamp']) : DateTime.now();
-                final timeStr = timestamp.toString().substring(0, 16); 
+                final timestamp = item['timestamp'] != null
+                    ? DateTime.parse(item['timestamp'])
+                    : DateTime.now();
+                final timeStr = timestamp.toString().substring(0, 16);
                 final durationMs = item['durationMs'];
-                final durationStr = durationMs is int ? formatDuration(durationMs) : '—';
+                final durationStr = durationMs is int
+                    ? formatDuration(durationMs)
+                    : '—';
                 final modeLabel = formatTransferMode(item['mode']);
-                final resumedBytes = item['resumedBytes'] is int ? item['resumedBytes'] as int : 0;
-                final resumedStr = resumedBytes > 0 ? ' (Resumed from ${formatBytes(resumedBytes)})' : '';
+                final resumedBytes = item['resumedBytes'] is int
+                    ? item['resumedBytes'] as int
+                    : 0;
+                final resumedStr = resumedBytes > 0
+                    ? ' (Resumed from ${formatBytes(resumedBytes)})'
+                    : '';
 
                 return ListTile(
                   leading: CircleAvatar(
@@ -88,20 +123,32 @@ class TransferHistoryScreen extends StatelessWidget {
                       size: 18,
                     ),
                   ),
-                  title: Text(fileName, style: TextStyle(color: AppTheme.textPrimaryOf(context))),
+                  title: Text(
+                    fileName,
+                    style: TextStyle(color: AppTheme.textPrimaryOf(context)),
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         '${isSend ? 'To' : 'From'} $peer • ${formatBytes(size)} • $durationStr$resumedStr',
-                        style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 12),
+                        style: TextStyle(
+                          color: AppTheme.textSecondaryOf(context),
+                          fontSize: 12,
+                        ),
                       ),
                       const SizedBox(height: 2),
                       Row(
                         children: [
                           _ModeChip(label: modeLabel ?? '—'),
                           const SizedBox(width: 6),
-                          Text(timeStr, style: TextStyle(color: AppTheme.textSecondaryOf(context), fontSize: 11)),
+                          Text(
+                            timeStr,
+                            style: TextStyle(
+                              color: AppTheme.textSecondaryOf(context),
+                              fontSize: 11,
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -111,19 +158,28 @@ class TransferHistoryScreen extends StatelessWidget {
                       ? () async {
                           if (!await File(path).exists()) {
                             if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                content: Text('This file was moved or deleted and can no longer be opened.'),
-                              ));
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'This file was moved or deleted and can no longer be opened.',
+                                  ),
+                                ),
+                              );
                             }
                             return;
                           }
                           final result = await OpenFilex.open(path);
-                          if (result.type != ResultType.done && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                              content: Text(result.type == ResultType.noAppToOpen
-                                  ? 'No app is available to open this file type'
-                                  : 'Could not open the file'),
-                            ));
+                          if (result.type != ResultType.done &&
+                              context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  result.type == ResultType.noAppToOpen
+                                      ? 'No app is available to open this file type'
+                                      : 'Could not open the file',
+                                ),
+                              ),
+                            );
                           }
                         }
                       : null,
@@ -146,11 +202,17 @@ class _ModeChip extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.accentPrimary.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppTheme.accentPrimary.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: AppTheme.accentPrimary.withValues(alpha: 0.35),
+        ),
       ),
       child: Text(
         label,
-        style: const TextStyle(color: AppTheme.accentPrimary, fontSize: 10, fontWeight: FontWeight.w600),
+        style: const TextStyle(
+          color: AppTheme.accentPrimary,
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

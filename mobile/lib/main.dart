@@ -57,10 +57,7 @@ class _MainScreenState extends State<MainScreen> {
   DateTime? _lastBackPressTime;
   StreamSubscription<List<SharedFile>>? _shareIntentSub;
 
-  static const List<Widget> _screens = <Widget>[
-    SendScreen(),
-    ReceiveScreen(),
-  ];
+  static const List<Widget> _screens = <Widget>[SendScreen(), ReceiveScreen()];
 
   @override
   void initState() {
@@ -127,10 +124,7 @@ class _MainScreenState extends State<MainScreen> {
         }
       },
       child: Scaffold(
-        body: IndexedStack(
-          index: _selectedIndex,
-          children: _screens,
-        ),
+        body: IndexedStack(index: _selectedIndex, children: _screens),
         bottomNavigationBar: NavigationBar(
           selectedIndex: _selectedIndex,
           onDestinationSelected: _onItemTapped,

@@ -78,9 +78,7 @@ class InternetSettings {
     final uri = _turnCredentialsUri(relayServerUrl, peerId);
     if (uri != null) {
       try {
-        final resp = await http
-            .get(uri)
-            .timeout(const Duration(seconds: 8));
+        final resp = await http.get(uri).timeout(const Duration(seconds: 8));
         if (resp.statusCode == 200) {
           final body = jsonDecode(resp.body) as Map<String, dynamic>;
           final urls = (body['urls'] as List<dynamic>?)?.cast<String>() ?? [];

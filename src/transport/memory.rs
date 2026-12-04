@@ -88,17 +88,17 @@ impl MemoryTransport {
     }
 
     fn should_apply(send_index: u64, interval: Option<u64>) -> bool {
-        matches!(interval, Some(value) if value > 0 && send_index % value == 0)
+        matches!(interval, Some(value) if value > 0 && send_index.is_multiple_of(value))
     }
 
     fn ensure_capacity(&self, requested: usize) -> TransportResult<()> {
-        if let Some(capacity) = self.config.max_buffered_frames {
-            if self.buffered_len() + requested > capacity {
-                return Err(TransportError::BufferFull {
-                    capacity,
-                    requested,
-                });
-            }
+        if let Some(capacity) = self.config.max_buffered_frames
+            && self.buffered_len() + requested > capacity
+        {
+            return Err(TransportError::BufferFull {
+                capacity,
+                requested,
+            });
         }
 
         Ok(())

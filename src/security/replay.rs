@@ -36,16 +36,20 @@ impl ReplayProtector {
         self.order.len()
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.order.is_empty()
+    }
+
     pub fn check_and_insert(&mut self, value: impl Into<Vec<u8>>) -> Result<(), SecurityError> {
         let value = value.into();
         if self.seen.contains(&value) {
             return Err(SecurityError::ReplayDetected);
         }
 
-        if self.order.len() == self.capacity {
-            if let Some(oldest) = self.order.pop_front() {
-                self.seen.remove(&oldest);
-            }
+        if self.order.len() == self.capacity
+            && let Some(oldest) = self.order.pop_front()
+        {
+            self.seen.remove(&oldest);
         }
 
         self.seen.insert(value.clone());

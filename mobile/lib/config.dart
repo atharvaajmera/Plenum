@@ -11,6 +11,6 @@ class PlenumConfig {
   static const List<String> defaultRelayFallbackIps = ['13.232.226.146'];
 
   static List<IceServerSetting> defaultIceServers() => [
-        IceServerSetting(urls: 'stun:relay.plenumonline.me:3478'),
-      ];
+    IceServerSetting(urls: 'stun:relay.plenumonline.me:3478'),
+  ];
 }

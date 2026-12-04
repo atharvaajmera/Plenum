@@ -124,7 +124,6 @@ fn default_device_name() -> Option<String> {
     whoami::devicename().ok()
 }
 
-
 #[tauri::command]
 pub fn generate_room_code_command() -> String {
     generate_room_code()
@@ -215,4 +214,3 @@ pub fn check_trust_store_quarantine_command(app: AppHandle) -> Vec<String> {
         Vec::new()
     }
 }
-

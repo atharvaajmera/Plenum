@@ -62,7 +62,9 @@ impl PairingQrPayload {
         let query_str = if let Some(idx) = trimmed.find('?') {
             &trimmed[idx + 1..]
         } else {
-            return Err(SecurityError::Serialization("missing query parameters in pairing URI".into()));
+            return Err(SecurityError::Serialization(
+                "missing query parameters in pairing URI".into(),
+            ));
         };
 
         let mut sid = None;
@@ -95,7 +97,9 @@ impl PairingQrPayload {
                 device_name: nm,
                 rendezvous: r,
             }),
-            _ => Err(SecurityError::Serialization("incomplete pairing URI payload".into())),
+            _ => Err(SecurityError::Serialization(
+                "incomplete pairing URI payload".into(),
+            )),
         }
     }
 }
@@ -139,6 +143,7 @@ pub struct PairingConfirm {
 }
 
 /// Evaluates the canonical 240-byte pairing transcript.
+#[allow(clippy::too_many_arguments)]
 pub fn build_pairing_transcript(
     session_id: &[u8; 16],
     channel_binding: &[u8; 32],
@@ -279,7 +284,12 @@ pub struct PairingSuccess {
 }
 
 /// Executes the QR displaying side of mutual pairing (Device A).
-pub fn execute_pairing_display_qr<T: Transport, F: FnOnce(&str) -> bool, Q: FnOnce(&PairingQrPayload)>(
+#[allow(clippy::too_many_arguments)]
+pub fn execute_pairing_display_qr<
+    T: Transport,
+    F: FnOnce(&str) -> bool,
+    Q: FnOnce(&PairingQrPayload),
+>(
     transport: &mut T,
     local_identity: &DeviceIdentity,
     local_device_name: &str,
@@ -289,10 +299,10 @@ pub fn execute_pairing_display_qr<T: Transport, F: FnOnce(&str) -> bool, Q: FnOn
     user_sas_confirmation: F,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<PairingSuccess, SecurityError> {
-    if let Some(flag) = cancel_flag {
-        if flag.load(Ordering::Relaxed) {
-            return Err(SecurityError::InvalidPairingState("cancelled".into()));
-        }
+    if let Some(flag) = cancel_flag
+        && flag.load(Ordering::Relaxed)
+    {
+        return Err(SecurityError::InvalidPairingState("cancelled".into()));
     }
 
     // 1. Generate session parameters and ephemeral keypair
@@ -321,18 +331,22 @@ pub fn execute_pairing_display_qr<T: Transport, F: FnOnce(&str) -> bool, Q: FnOn
     let mut pairing_req: Option<PairingRequest> = None;
 
     while pairing_req.is_none() {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(SecurityError::InvalidPairingState("cancelled".into()));
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(SecurityError::InvalidPairingState("cancelled".into()));
         }
         if Instant::now() >= req_deadline {
             return Err(SecurityError::PairingTimeout);
         }
 
-        match transport.recv().map_err(|e| SecurityError::Io(e.to_string()))? {
+        match transport
+            .recv()
+            .map_err(|e| SecurityError::Io(e.to_string()))?
+        {
             Some(frame) => {
-                let packet = parse_packet(&frame).map_err(|e| SecurityError::Serialization(e.to_string()))?;
+                let packet = parse_packet(&frame)
+                    .map_err(|e| SecurityError::Serialization(e.to_string()))?;
                 if packet.packet_type == PacketType::PairingRequest {
                     let req: PairingRequest = from_canonical_cbor(&packet.payload)
                         .map_err(|e| SecurityError::Serialization(e.to_string()))?;
@@ -376,16 +390,21 @@ pub fn execute_pairing_display_qr<T: Transport, F: FnOnce(&str) -> bool, Q: FnOn
         alice_device_name: local_device_name.to_string(),
         signature: alice_sig,
     };
-    let response_cbor = to_canonical_cbor(&response)
-        .map_err(|e| SecurityError::Serialization(e.to_string()))?;
+    let response_cbor =
+        to_canonical_cbor(&response).map_err(|e| SecurityError::Serialization(e.to_string()))?;
     transport
-        .send(&encode_packet(&Packet::new(PacketType::PairingResponse, 0, response_cbor)).map_err(|e| SecurityError::Serialization(e.to_string()))?)
+        .send(
+            &encode_packet(&Packet::new(PacketType::PairingResponse, 0, response_cbor))
+                .map_err(|e| SecurityError::Serialization(e.to_string()))?,
+        )
         .map_err(|e| SecurityError::Io(e.to_string()))?;
 
     // 6. Derive SAS and request user confirmation
     let sas_code = derive_sas(&transcript)?;
     if !user_sas_confirmation(&sas_code) {
-        return Err(SecurityError::PairingDeclined("user reported SAS code mismatch".into()));
+        return Err(SecurityError::PairingDeclined(
+            "user reported SAS code mismatch".into(),
+        ));
     }
 
     // 7. Derive secrets and confirmation MACs
@@ -401,7 +420,10 @@ pub fn execute_pairing_display_qr<T: Transport, F: FnOnce(&str) -> bool, Q: FnOn
     let confirm_cbor = to_canonical_cbor(&alice_confirm)
         .map_err(|e| SecurityError::Serialization(e.to_string()))?;
     transport
-        .send(&encode_packet(&Packet::new(PacketType::PairingConfirm, 0, confirm_cbor)).map_err(|e| SecurityError::Serialization(e.to_string()))?)
+        .send(
+            &encode_packet(&Packet::new(PacketType::PairingConfirm, 0, confirm_cbor))
+                .map_err(|e| SecurityError::Serialization(e.to_string()))?,
+        )
         .map_err(|e| SecurityError::Io(e.to_string()))?;
 
     // 8. Receive device B's PairingConfirm
@@ -409,18 +431,22 @@ pub fn execute_pairing_display_qr<T: Transport, F: FnOnce(&str) -> bool, Q: FnOn
     let mut bob_confirm: Option<PairingConfirm> = None;
 
     while bob_confirm.is_none() {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(SecurityError::InvalidPairingState("cancelled".into()));
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(SecurityError::InvalidPairingState("cancelled".into()));
         }
         if Instant::now() >= confirm_deadline {
             return Err(SecurityError::PairingTimeout);
         }
 
-        match transport.recv().map_err(|e| SecurityError::Io(e.to_string()))? {
+        match transport
+            .recv()
+            .map_err(|e| SecurityError::Io(e.to_string()))?
+        {
             Some(frame) => {
-                let packet = parse_packet(&frame).map_err(|e| SecurityError::Serialization(e.to_string()))?;
+                let packet = parse_packet(&frame)
+                    .map_err(|e| SecurityError::Serialization(e.to_string()))?;
                 if packet.packet_type == PacketType::PairingConfirm {
                     let confirm: PairingConfirm = from_canonical_cbor(&packet.payload)
                         .map_err(|e| SecurityError::Serialization(e.to_string()))?;
@@ -433,11 +459,17 @@ pub fn execute_pairing_display_qr<T: Transport, F: FnOnce(&str) -> bool, Q: FnOn
 
     let b_confirm = bob_confirm.unwrap();
     if b_confirm.role != "B" {
-        return Err(SecurityError::InvalidPairingState("invalid role in peer confirm".into()));
+        return Err(SecurityError::InvalidPairingState(
+            "invalid role in peer confirm".into(),
+        ));
     }
 
     // Verify device B's role signature strictly
-    DeviceIdentity::verify_strict(&req.bob_identity_pk, b"PLENUM-PAIRING-ROLE-B", &b_confirm.signature)?;
+    DeviceIdentity::verify_strict(
+        &req.bob_identity_pk,
+        b"PLENUM-PAIRING-ROLE-B",
+        &b_confirm.signature,
+    )?;
 
     // Verify device B's confirmation MAC in constant time
     let expected_bob_mac = compute_confirm_mac(&pairing_secret, "B", &transcript)?;
@@ -469,10 +501,10 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
     user_sas_confirmation: F,
     cancel_flag: Option<&AtomicBool>,
 ) -> Result<PairingSuccess, SecurityError> {
-    if let Some(flag) = cancel_flag {
-        if flag.load(Ordering::Relaxed) {
-            return Err(SecurityError::InvalidPairingState("cancelled".into()));
-        }
+    if let Some(flag) = cancel_flag
+        && flag.load(Ordering::Relaxed)
+    {
+        return Err(SecurityError::InvalidPairingState("cancelled".into()));
     }
 
     // 1. Generate Nonce B and Ephemeral Keypair B
@@ -483,7 +515,8 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
     let ephemeral_pk_b = X25519PublicKey::from(&ephemeral_secret_b);
 
     // 2. Compute Ephemeral DH and enforce low-order point rejection
-    let shared_secret = compute_ephemeral_shared_secret(ephemeral_secret_b, &qr_payload.ephemeral_pk_a)?;
+    let shared_secret =
+        compute_ephemeral_shared_secret(ephemeral_secret_b, &qr_payload.ephemeral_pk_a)?;
 
     // 3. Construct canonical transcript and sign PairingRequest
     let transcript = build_pairing_transcript(
@@ -509,10 +542,13 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
         bob_device_name: local_device_name.to_string(),
         signature: bob_sig,
     };
-    let request_cbor = to_canonical_cbor(&request)
-        .map_err(|e| SecurityError::Serialization(e.to_string()))?;
+    let request_cbor =
+        to_canonical_cbor(&request).map_err(|e| SecurityError::Serialization(e.to_string()))?;
     transport
-        .send(&encode_packet(&Packet::new(PacketType::PairingRequest, 0, request_cbor)).map_err(|e| SecurityError::Serialization(e.to_string()))?)
+        .send(
+            &encode_packet(&Packet::new(PacketType::PairingRequest, 0, request_cbor))
+                .map_err(|e| SecurityError::Serialization(e.to_string()))?,
+        )
         .map_err(|e| SecurityError::Io(e.to_string()))?;
 
     // 4. Wait for PairingResponse from device A.
@@ -520,18 +556,22 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
     let mut pairing_resp: Option<PairingResponse> = None;
 
     while pairing_resp.is_none() {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(SecurityError::InvalidPairingState("cancelled".into()));
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(SecurityError::InvalidPairingState("cancelled".into()));
         }
         if Instant::now() >= resp_deadline {
             return Err(SecurityError::PairingTimeout);
         }
 
-        match transport.recv().map_err(|e| SecurityError::Io(e.to_string()))? {
+        match transport
+            .recv()
+            .map_err(|e| SecurityError::Io(e.to_string()))?
+        {
             Some(frame) => {
-                let packet = parse_packet(&frame).map_err(|e| SecurityError::Serialization(e.to_string()))?;
+                let packet = parse_packet(&frame)
+                    .map_err(|e| SecurityError::Serialization(e.to_string()))?;
                 if packet.packet_type == PacketType::PairingResponse {
                     let resp: PairingResponse = from_canonical_cbor(&packet.payload)
                         .map_err(|e| SecurityError::Serialization(e.to_string()))?;
@@ -553,7 +593,9 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
     // 6. Derive SAS and request user confirmation
     let sas_code = derive_sas(&transcript)?;
     if !user_sas_confirmation(&sas_code) {
-        return Err(SecurityError::PairingDeclined("user reported SAS code mismatch".into()));
+        return Err(SecurityError::PairingDeclined(
+            "user reported SAS code mismatch".into(),
+        ));
     }
 
     // 7. Derive secrets and confirmation MACs
@@ -566,10 +608,13 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
         signature: bob_role_sig,
         confirm_mac: bob_confirm_mac,
     };
-    let confirm_cbor = to_canonical_cbor(&bob_confirm)
-        .map_err(|e| SecurityError::Serialization(e.to_string()))?;
+    let confirm_cbor =
+        to_canonical_cbor(&bob_confirm).map_err(|e| SecurityError::Serialization(e.to_string()))?;
     transport
-        .send(&encode_packet(&Packet::new(PacketType::PairingConfirm, 0, confirm_cbor)).map_err(|e| SecurityError::Serialization(e.to_string()))?)
+        .send(
+            &encode_packet(&Packet::new(PacketType::PairingConfirm, 0, confirm_cbor))
+                .map_err(|e| SecurityError::Serialization(e.to_string()))?,
+        )
         .map_err(|e| SecurityError::Io(e.to_string()))?;
 
     // 8. Receive Alice's PairingConfirm
@@ -577,18 +622,22 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
     let mut alice_confirm: Option<PairingConfirm> = None;
 
     while alice_confirm.is_none() {
-        if let Some(flag) = cancel_flag {
-            if flag.load(Ordering::Relaxed) {
-                return Err(SecurityError::InvalidPairingState("cancelled".into()));
-            }
+        if let Some(flag) = cancel_flag
+            && flag.load(Ordering::Relaxed)
+        {
+            return Err(SecurityError::InvalidPairingState("cancelled".into()));
         }
         if Instant::now() >= confirm_deadline {
             return Err(SecurityError::PairingTimeout);
         }
 
-        match transport.recv().map_err(|e| SecurityError::Io(e.to_string()))? {
+        match transport
+            .recv()
+            .map_err(|e| SecurityError::Io(e.to_string()))?
+        {
             Some(frame) => {
-                let packet = parse_packet(&frame).map_err(|e| SecurityError::Serialization(e.to_string()))?;
+                let packet = parse_packet(&frame)
+                    .map_err(|e| SecurityError::Serialization(e.to_string()))?;
                 if packet.packet_type == PacketType::PairingConfirm {
                     let confirm: PairingConfirm = from_canonical_cbor(&packet.payload)
                         .map_err(|e| SecurityError::Serialization(e.to_string()))?;
@@ -601,11 +650,17 @@ pub fn execute_pairing_scan_qr<T: Transport, F: FnOnce(&str) -> bool>(
 
     let a_confirm = alice_confirm.unwrap();
     if a_confirm.role != "A" {
-        return Err(SecurityError::InvalidPairingState("invalid role in peer confirm".into()));
+        return Err(SecurityError::InvalidPairingState(
+            "invalid role in peer confirm".into(),
+        ));
     }
 
     // Verify Alice's role signature strictly
-    DeviceIdentity::verify_strict(&qr_payload.identity_pk_a, b"PLENUM-PAIRING-ROLE-A", &a_confirm.signature)?;
+    DeviceIdentity::verify_strict(
+        &qr_payload.identity_pk_a,
+        b"PLENUM-PAIRING-ROLE-A",
+        &a_confirm.signature,
+    )?;
 
     // Verify Alice's confirmation MAC in constant time
     let expected_alice_mac = compute_confirm_mac(&pairing_secret, "A", &transcript)?;
@@ -675,7 +730,7 @@ fn hex_decode_32(s: &str) -> Option<[u8; 32]> {
 }
 
 fn hex_decode(s: &str) -> Option<Vec<u8>> {
-    if s.len() % 2 != 0 {
+    if !s.len().is_multiple_of(2) {
         return None;
     }
     (0..s.len())

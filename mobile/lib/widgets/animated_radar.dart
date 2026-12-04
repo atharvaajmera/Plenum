@@ -11,7 +11,8 @@ class AnimatedRadar extends StatefulWidget {
   State<AnimatedRadar> createState() => _AnimatedRadarState();
 }
 
-class _AnimatedRadarState extends State<AnimatedRadar> with SingleTickerProviderStateMixin {
+class _AnimatedRadarState extends State<AnimatedRadar>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
 
   @override
@@ -62,8 +63,10 @@ class _AnimatedRadarState extends State<AnimatedRadar> with SingleTickerProvider
                     color: widget.isListening
                         ? AppTheme.accentPrimary
                         : (AppTheme.isDark(context)
-                            ? AppTheme.borderColor
-                            : AppTheme.textSecondaryLight.withValues(alpha: 0.35)),
+                              ? AppTheme.borderColor
+                              : AppTheme.textSecondaryLight.withValues(
+                                  alpha: 0.35,
+                                )),
                   ),
                 ),
               );
@@ -80,8 +83,8 @@ class _AnimatedRadarState extends State<AnimatedRadar> with SingleTickerProvider
                 color: widget.isListening
                     ? AppTheme.accentPrimary
                     : (AppTheme.isDark(context)
-                        ? AppTheme.borderColor
-                        : AppTheme.textSecondaryLight.withValues(alpha: 0.4)),
+                          ? AppTheme.borderColor
+                          : AppTheme.textSecondaryLight.withValues(alpha: 0.4)),
                 width: 2,
               ),
               boxShadow: widget.isListening
@@ -90,7 +93,7 @@ class _AnimatedRadarState extends State<AnimatedRadar> with SingleTickerProvider
                         color: AppTheme.accentPrimary.withValues(alpha: 0.5),
                         blurRadius: 10,
                         spreadRadius: 2,
-                      )
+                      ),
                     ]
                   : null,
             ),
@@ -140,5 +143,6 @@ class _SegmentedRingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SegmentedRingPainter oldDelegate) => color != oldDelegate.color;
+  bool shouldRepaint(_SegmentedRingPainter oldDelegate) =>
+      color != oldDelegate.color;
 }

@@ -5,16 +5,15 @@ class TransferRouteBadge extends StatelessWidget {
   final String route;
   final EdgeInsetsGeometry? margin;
 
-  const TransferRouteBadge({
-    super.key,
-    required this.route,
-    this.margin,
-  });
+  const TransferRouteBadge({super.key, required this.route, this.margin});
 
   @override
   Widget build(BuildContext context) {
     final lower = route.toLowerCase();
-    final isLocal = lower.contains('local') || lower.contains('wi-fi') || lower.contains('lan');
+    final isLocal =
+        lower.contains('local') ||
+        lower.contains('wi-fi') ||
+        lower.contains('lan');
     final isDirect = lower.contains('direct');
     final isRelay = lower.contains('relay');
 
@@ -72,4 +71,3 @@ class TransferRouteBadge extends StatelessWidget {
     );
   }
 }
-

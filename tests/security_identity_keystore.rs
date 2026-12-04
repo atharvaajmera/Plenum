@@ -3,9 +3,9 @@
 use std::fs;
 use std::path::PathBuf;
 
+use plenum::security::SecurityError;
 use plenum::security::identity::DeviceIdentity;
 use plenum::security::keystore::{KeystoreProvider, MockKeystore, PassphraseKeystore};
-use plenum::security::SecurityError;
 
 struct TestTempDir(PathBuf);
 
@@ -38,9 +38,11 @@ fn test_device_identity_generation_and_strict_signing() {
     assert_eq!(signature.len(), 64);
 
     // Strict verification succeeds on authentic message
-    let verify_res =
-        DeviceIdentity::verify_strict(&identity.public_key(), message, &signature);
-    assert!(verify_res.is_ok(), "Authentic signature must verify strictly");
+    let verify_res = DeviceIdentity::verify_strict(&identity.public_key(), message, &signature);
+    assert!(
+        verify_res.is_ok(),
+        "Authentic signature must verify strictly"
+    );
 
     // Tampered message must fail verification
     let tampered_message = b"PLENUM-TRANSFER-INIT-V1-TAMPERED";
@@ -63,11 +65,8 @@ fn test_device_identity_generation_and_strict_signing() {
 
     // Rogue public key must fail verification
     let rogue_identity = DeviceIdentity::generate();
-    let verify_rogue = DeviceIdentity::verify_strict(
-        &rogue_identity.public_key(),
-        message,
-        &signature,
-    );
+    let verify_rogue =
+        DeviceIdentity::verify_strict(&rogue_identity.public_key(), message, &signature);
     assert!(
         verify_rogue.is_err(),
         "Rogue public key must fail verification"
@@ -113,8 +112,8 @@ fn test_identity_envelope_encryption_roundtrip() {
     assert_eq!(loaded.device_id(), identity.device_id());
 
     // load_or_generate returns existing without regenerating
-    let loaded_or_gen = DeviceIdentity::load_or_generate(temp_dir.path(), &keystore)
-        .expect("load_or_generate");
+    let loaded_or_gen =
+        DeviceIdentity::load_or_generate(temp_dir.path(), &keystore).expect("load_or_generate");
     assert_eq!(loaded_or_gen.public_key(), identity.public_key());
 }
 
@@ -155,7 +154,10 @@ fn test_corrupt_identity_file_quarantine() {
             break;
         }
     }
-    assert!(found_quarantined, "Quarantined corrupt file must exist in directory");
+    assert!(
+        found_quarantined,
+        "Quarantined corrupt file must exist in directory"
+    );
 }
 
 #[test]

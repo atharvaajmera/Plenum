@@ -229,7 +229,7 @@ fn lan_transfer_e2e_resumed_summary_correct_baseline() {
                     chunk_size,
                     window_size: 64,
                     timeout_ticks: 15_000,
-            require_verification: false,
+                    require_verification: false,
                 },
             },
             &mut sink,
@@ -274,7 +274,7 @@ fn lan_transfer_e2e_resumed_summary_correct_baseline() {
                 chunk_size,
                 window_size: 64,
                 timeout_ticks: 15_000,
-            require_verification: false,
+                require_verification: false,
             },
         },
         &mut sender_sink,
@@ -340,7 +340,7 @@ fn lan_transfer_cancellation_emits_cancelled_and_no_error_log() {
                     chunk_size: 64 * 1024,
                     window_size: 16,
                     timeout_ticks: 15_000,
-            require_verification: false,
+                    require_verification: false,
                 },
             },
             &mut sink,
@@ -383,7 +383,7 @@ fn lan_transfer_cancellation_emits_cancelled_and_no_error_log() {
                     chunk_size: 64 * 1024,
                     window_size: 16,
                     timeout_ticks: 15_000,
-            require_verification: false,
+                    require_verification: false,
                 },
             },
             &mut sender_sink,
@@ -394,15 +394,14 @@ fn lan_transfer_cancellation_emits_cancelled_and_no_error_log() {
     let mut started = false;
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while std::time::Instant::now() < deadline {
-        if let Ok(event) = send_rx.recv_timeout(Duration::from_millis(50)) {
-            if let PlenumEvent::Transfer(
+        if let Ok(event) = send_rx.recv_timeout(Duration::from_millis(50))
+            && let PlenumEvent::Transfer(
                 TransferEvent::Started { .. } | TransferEvent::Progress { .. },
             ) = &event
-            {
-                started = true;
-                sender_control.cancel();
-                break;
-            }
+        {
+            started = true;
+            sender_control.cancel();
+            break;
         }
     }
     if !started {
@@ -488,7 +487,7 @@ fn lan_transfer_receiver_cancellation_saves_checkpoint() {
                     chunk_size: 64 * 1024,
                     window_size: 16,
                     timeout_ticks: 15_000,
-            require_verification: false,
+                    require_verification: false,
                 },
             },
             &mut sink,
@@ -530,7 +529,7 @@ fn lan_transfer_receiver_cancellation_saves_checkpoint() {
                     chunk_size: 64 * 1024,
                     window_size: 16,
                     timeout_ticks: 15_000,
-            require_verification: false,
+                    require_verification: false,
                 },
             },
             &mut sender_sink,
@@ -541,12 +540,12 @@ fn lan_transfer_receiver_cancellation_saves_checkpoint() {
     let mut started = false;
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while std::time::Instant::now() < deadline {
-        if let Ok(event) = recv_rx.recv_timeout(Duration::from_millis(50)) {
-            if let PlenumEvent::Transfer(TransferEvent::Progress { .. }) = &event {
-                started = true;
-                receiver_control.cancel();
-                break;
-            }
+        if let Ok(event) = recv_rx.recv_timeout(Duration::from_millis(50))
+            && let PlenumEvent::Transfer(TransferEvent::Progress { .. }) = &event
+        {
+            started = true;
+            receiver_control.cancel();
+            break;
         }
     }
     if !started {

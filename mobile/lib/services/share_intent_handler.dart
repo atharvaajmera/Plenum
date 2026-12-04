@@ -67,17 +67,18 @@ class ShareIntentHandler {
     _initialFuture ??= _channel
         .invokeMethod<List<dynamic>>('getInitialSharing')
         .then((list) {
-      final files = (list ?? [])
-          .whereType<Map<dynamic, dynamic>>()
-          .map((e) => SharedFile.fromMap(e))
-          .where((f) => f.path.isNotEmpty)
-          .toList();
-      _initialCache = files;
-      return files;
-    }).catchError((_) {
-      _initialCache = <SharedFile>[];
-      return <SharedFile>[];
-    });
+          final files = (list ?? [])
+              .whereType<Map<dynamic, dynamic>>()
+              .map((e) => SharedFile.fromMap(e))
+              .where((f) => f.path.isNotEmpty)
+              .toList();
+          _initialCache = files;
+          return files;
+        })
+        .catchError((_) {
+          _initialCache = <SharedFile>[];
+          return <SharedFile>[];
+        });
     return _initialFuture!;
   }
 

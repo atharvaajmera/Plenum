@@ -120,7 +120,9 @@ impl CleartextHeader {
         let mut magic = [0u8; 4];
         magic.copy_from_slice(&bytes[0..4]);
         if &magic != STORE_MAGIC {
-            return Err(SecurityError::CorruptTrustStore("invalid file magic".to_string()));
+            return Err(SecurityError::CorruptTrustStore(
+                "invalid file magic".to_string(),
+            ));
         }
 
         let mut ver_bytes = [0u8; 4];
@@ -232,8 +234,8 @@ impl TrustStore {
         }
 
         let master_key = keystore.get_or_create_key(TRUST_STORE_KEY_NAME)?;
-        let cipher = Aes256Gcm::new_from_slice(&master_key)
-            .map_err(|_| SecurityError::EncryptionFailed)?;
+        let cipher =
+            Aes256Gcm::new_from_slice(&master_key).map_err(|_| SecurityError::EncryptionFailed)?;
 
         let nonce = Nonce::from_slice(&header.nonce);
         let aad = header.compute_aad();
@@ -280,7 +282,10 @@ impl TrustStore {
     /// Persist the current trust store with an advanced monotonic counter.
     pub fn save(&mut self, keystore: &dyn KeystoreProvider) -> Result<(), SecurityError> {
         let keystore_counter = keystore.get_monotonic_counter()?.unwrap_or(0);
-        let new_counter = self.monotonic_counter.max(keystore_counter).saturating_add(1);
+        let new_counter = self
+            .monotonic_counter
+            .max(keystore_counter)
+            .saturating_add(1);
         self.save_internal(keystore, new_counter)?;
         self.monotonic_counter = new_counter;
         keystore.set_monotonic_counter(new_counter)?;
@@ -297,8 +302,8 @@ impl TrustStore {
         }
 
         let master_key = keystore.get_or_create_key(TRUST_STORE_KEY_NAME)?;
-        let cipher = Aes256Gcm::new_from_slice(&master_key)
-            .map_err(|_| SecurityError::EncryptionFailed)?;
+        let cipher =
+            Aes256Gcm::new_from_slice(&master_key).map_err(|_| SecurityError::EncryptionFailed)?;
 
         let mut nonce_bytes = [0u8; STORE_NONCE_LEN];
         rand::rngs::OsRng.fill_bytes(&mut nonce_bytes);
@@ -363,16 +368,27 @@ impl TrustStore {
     }
 
     pub fn get_device(&self, public_key: &[u8; 32]) -> Option<&TrustDeviceRecord> {
-        self.payload.devices.iter().find(|d| &d.public_key == public_key)
+        self.payload
+            .devices
+            .iter()
+            .find(|d| &d.public_key == public_key)
     }
 
     pub fn get_device_by_id(&self, device_id: &str) -> Option<&TrustDeviceRecord> {
-        self.payload.devices.iter().find(|d| d.device_id == device_id)
+        self.payload
+            .devices
+            .iter()
+            .find(|d| d.device_id == device_id)
     }
 
     /// Idempotent upsert of a device record.
     pub fn upsert_device(&mut self, record: TrustDeviceRecord) {
-        if let Some(idx) = self.payload.devices.iter().position(|d| d.public_key == record.public_key) {
+        if let Some(idx) = self
+            .payload
+            .devices
+            .iter()
+            .position(|d| d.public_key == record.public_key)
+        {
             self.payload.devices[idx] = record;
         } else {
             self.payload.devices.push(record);
@@ -381,11 +397,21 @@ impl TrustStore {
 
     /// Mark a device as revoked and create a tombstone.
     pub fn revoke_device(&mut self, public_key: &[u8; 32], reason: &str) {
-        if let Some(dev) = self.payload.devices.iter_mut().find(|d| &d.public_key == public_key) {
+        if let Some(dev) = self
+            .payload
+            .devices
+            .iter_mut()
+            .find(|d| &d.public_key == public_key)
+        {
             dev.trust_state = TrustState::Revoked;
         }
 
-        if !self.payload.tombstones.iter().any(|t| &t.public_key == public_key) {
+        if !self
+            .payload
+            .tombstones
+            .iter()
+            .any(|t| &t.public_key == public_key)
+        {
             self.payload.tombstones.push(RevokedTombstone {
                 public_key: *public_key,
                 revoked_at: format_iso8601(SystemTime::now()),
@@ -395,7 +421,12 @@ impl TrustStore {
     }
 
     pub fn is_revoked(&self, public_key: &[u8; 32]) -> bool {
-        if self.payload.tombstones.iter().any(|t| &t.public_key == public_key) {
+        if self
+            .payload
+            .tombstones
+            .iter()
+            .any(|t| &t.public_key == public_key)
+        {
             return true;
         }
         if let Some(dev) = self.get_device(public_key) {
@@ -405,7 +436,12 @@ impl TrustStore {
     }
 
     pub fn set_auto_accept(&mut self, public_key: &[u8; 32], auto_accept: bool) -> bool {
-        if let Some(dev) = self.payload.devices.iter_mut().find(|d| &d.public_key == public_key) {
+        if let Some(dev) = self
+            .payload
+            .devices
+            .iter_mut()
+            .find(|d| &d.public_key == public_key)
+        {
             dev.auto_accept = auto_accept;
             true
         } else {
@@ -414,7 +450,12 @@ impl TrustStore {
     }
 
     pub fn remove_device(&mut self, public_key: &[u8; 32]) -> bool {
-        if let Some(idx) = self.payload.devices.iter().position(|d| &d.public_key == public_key) {
+        if let Some(idx) = self
+            .payload
+            .devices
+            .iter()
+            .position(|d| &d.public_key == public_key)
+        {
             self.payload.devices.remove(idx);
             true
         } else {
@@ -459,4 +500,3 @@ pub fn list_quarantined_files(dir: &Path) -> Vec<String> {
     }
     quarantined
 }
-

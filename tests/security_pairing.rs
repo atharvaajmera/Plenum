@@ -4,19 +4,19 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
+use plenum::security::SecurityError;
 use plenum::security::identity::DeviceIdentity;
 use plenum::security::keystore::MockKeystore;
 use plenum::security::pairing::{
-    build_pairing_transcript, commit_paired_device, compute_confirm_mac,
-    compute_ephemeral_shared_secret, derive_discovery_key, derive_pairing_secret, derive_sas,
-    execute_pairing_display_qr, execute_pairing_scan_qr, generate_discovery_token,
-    verify_discovery_token, PairingQrPayload, DISCOVERY_EPOCH_SECONDS, PAIRING_TRANSCRIPT_LEN,
+    DISCOVERY_EPOCH_SECONDS, PAIRING_TRANSCRIPT_LEN, PairingQrPayload, build_pairing_transcript,
+    commit_paired_device, compute_confirm_mac, compute_ephemeral_shared_secret,
+    derive_discovery_key, derive_pairing_secret, derive_sas, execute_pairing_display_qr,
+    execute_pairing_scan_qr, generate_discovery_token, verify_discovery_token,
 };
 use plenum::security::store::{TrustState, TrustStore};
-use plenum::security::SecurityError;
 use plenum::transport::{Transport, TransportError, TransportResult};
 use x25519_dalek::EphemeralSecret;
 
@@ -268,16 +268,17 @@ fn test_mutual_pairing_protocol_thread_handshake_and_tamper_rejection() {
     let keystore_alice = MockKeystore::new();
     let keystore_bob = MockKeystore::new();
 
-    let mut store_alice =
-        TrustStore::load_or_create(&temp_alice.path().join("trusted_devices.enc"), &keystore_alice)
-            .unwrap();
+    let mut store_alice = TrustStore::load_or_create(
+        &temp_alice.path().join("trusted_devices.enc"),
+        &keystore_alice,
+    )
+    .unwrap();
     let mut store_bob =
         TrustStore::load_or_create(&temp_bob.path().join("trusted_devices.enc"), &keystore_bob)
             .unwrap();
 
     let channel_binding = [0xAAu8; 32];
-    let (mut alice_transport, mut bob_transport) =
-        PairingChannelTransport::pair(channel_binding);
+    let (mut alice_transport, mut bob_transport) = PairingChannelTransport::pair(channel_binding);
 
     let alice_id = alice_identity.clone();
     let bob_id = bob_identity.clone();
@@ -344,7 +345,9 @@ fn test_mutual_pairing_protocol_thread_handshake_and_tamper_rejection() {
         &keystore_alice,
     )
     .unwrap();
-    let dev = reloaded_alice.get_device(&bob_identity.public_key()).unwrap();
+    let dev = reloaded_alice
+        .get_device(&bob_identity.public_key())
+        .unwrap();
     assert_eq!(dev.device_name, "Bob iPhone");
     assert_eq!(dev.trust_state, TrustState::Trusted);
     assert_eq!(dev.pairing_secret, bob_success.pairing_secret);
@@ -407,7 +410,8 @@ fn test_tampered_confirmation_mac_rejected_before_disk_commit() {
         let ephemeral_pk_b = x25519_dalek::PublicKey::from(&ephemeral_secret_b);
 
         let shared_secret =
-            compute_ephemeral_shared_secret(ephemeral_secret_b, &scanned_qr.ephemeral_pk_a).unwrap();
+            compute_ephemeral_shared_secret(ephemeral_secret_b, &scanned_qr.ephemeral_pk_a)
+                .unwrap();
 
         let transcript = build_pairing_transcript(
             &scanned_qr.session_id,
@@ -550,5 +554,9 @@ fn test_privacy_preserving_rotating_discovery_tokens_and_clock_skew() {
 
     // 5. Wrong discovery key is rejected
     let wrong_discovery_key = [0x88u8; 32];
-    assert!(!verify_discovery_token(&wrong_discovery_key, &token1, base_time));
+    assert!(!verify_discovery_token(
+        &wrong_discovery_key,
+        &token1,
+        base_time
+    ));
 }

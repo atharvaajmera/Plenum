@@ -13,7 +13,7 @@ export '../models/saved_device.dart';
 class SettingsService extends ChangeNotifier {
   final SharedPreferences _prefs;
   List<String> _quarantinedFiles = [];
-  
+
   SettingsService(this._prefs);
 
   static Future<SettingsService> init() async {
@@ -63,12 +63,17 @@ class SettingsService extends ChangeNotifier {
   Future<void> checkQuarantineFiles() async {
     try {
       final list = <String>[];
-      for (final getDir in [getApplicationSupportDirectory, getApplicationDocumentsDirectory]) {
+      for (final getDir in [
+        getApplicationSupportDirectory,
+        getApplicationDocumentsDirectory,
+      ]) {
         try {
           final dir = await getDir();
           if (await dir.exists()) {
             await for (final entity in dir.list()) {
-              final segs = entity.uri.pathSegments.where((s) => s.isNotEmpty).toList();
+              final segs = entity.uri.pathSegments
+                  .where((s) => s.isNotEmpty)
+                  .toList();
               if (segs.isNotEmpty) {
                 final name = segs.last;
                 if (name.contains('.corrupt.') && !list.contains(name)) {
@@ -109,7 +114,11 @@ class SettingsService extends ChangeNotifier {
 
   Future<void> addSavedDevice(SavedDevice device) async {
     final current = savedDevices;
-    current.removeWhere((d) => d.id == device.id || d.name.toLowerCase() == device.name.toLowerCase());
+    current.removeWhere(
+      (d) =>
+          d.id == device.id ||
+          d.name.toLowerCase() == device.name.toLowerCase(),
+    );
     current.insert(0, device);
     await _prefs.setStringList('savedDevices', SavedDevice.encodeList(current));
     notifyListeners();
@@ -127,7 +136,10 @@ class SettingsService extends ChangeNotifier {
     final index = current.indexWhere((d) => d.id == id);
     if (index != -1) {
       current[index] = current[index].copyWith(autoAccept: autoAccept);
-      await _prefs.setStringList('savedDevices', SavedDevice.encodeList(current));
+      await _prefs.setStringList(
+        'savedDevices',
+        SavedDevice.encodeList(current),
+      );
       notifyListeners();
     }
   }
@@ -150,7 +162,11 @@ class SettingsService extends ChangeNotifier {
     String? publicKey,
   }) {
     if (peerName == null && publicKey == null) {
-      return (trustState: 'unverified', sameNameNewKey: false, autoAccept: false);
+      return (
+        trustState: 'unverified',
+        sameNameNewKey: false,
+        autoAccept: false,
+      );
     }
 
     final trimmedName = peerName?.trim().toLowerCase();
@@ -158,8 +174,13 @@ class SettingsService extends ChangeNotifier {
     // 1. Check if public key matches a pinned saved device
     if (publicKey != null && publicKey.isNotEmpty) {
       for (final d in savedDevices) {
-        if (d.publicKey != null && d.publicKey!.toLowerCase() == publicKey.toLowerCase()) {
-          return (trustState: d.trustState, sameNameNewKey: false, autoAccept: d.autoAccept);
+        if (d.publicKey != null &&
+            d.publicKey!.toLowerCase() == publicKey.toLowerCase()) {
+          return (
+            trustState: d.trustState,
+            sameNameNewKey: false,
+            autoAccept: d.autoAccept,
+          );
         }
       }
     }
@@ -168,7 +189,8 @@ class SettingsService extends ChangeNotifier {
     if (trimmedName != null && trimmedName.isNotEmpty) {
       for (final d in savedDevices) {
         if (d.name.trim().toLowerCase() == trimmedName) {
-          final isDifferentKey = publicKey != null &&
+          final isDifferentKey =
+              publicKey != null &&
               d.publicKey != null &&
               publicKey.toLowerCase() != d.publicKey!.toLowerCase();
           return (
@@ -187,13 +209,13 @@ class SettingsService extends ChangeNotifier {
     );
   }
 
-
   ThemeMode get themeMode {
     final val = _prefs.getInt('themeMode') ?? 0;
     if (val == 1) return ThemeMode.light;
     if (val == 2) return ThemeMode.dark;
     return ThemeMode.system;
   }
+
   Future<void> setThemeMode(ThemeMode mode) async {
     int val = 0;
     if (mode == ThemeMode.light) val = 1;
@@ -203,7 +225,8 @@ class SettingsService extends ChangeNotifier {
   }
 
   String? get customRelayServerUrl => _prefs.getString('relayServerUrl');
-  String get relayServerUrl => _prefs.getString('relayServerUrl') ?? PlenumConfig.relayServerUrl;
+  String get relayServerUrl =>
+      _prefs.getString('relayServerUrl') ?? PlenumConfig.relayServerUrl;
   Future<void> setRelayServerUrl(String? value) async {
     if (value == null || value.trim().isEmpty) {
       await _prefs.remove('relayServerUrl');
@@ -215,7 +238,8 @@ class SettingsService extends ChangeNotifier {
 
   String? get customRelayFallbackIps => _prefs.getString('relayFallbackIps');
   String get relayFallbackIps =>
-      _prefs.getString('relayFallbackIps') ?? PlenumConfig.defaultRelayFallbackIps.join(', ');
+      _prefs.getString('relayFallbackIps') ??
+      PlenumConfig.defaultRelayFallbackIps.join(', ');
   Future<void> setRelayFallbackIps(String? value) async {
     if (value == null || value.trim().isEmpty) {
       await _prefs.remove('relayFallbackIps');
@@ -231,10 +255,10 @@ class SettingsService extends ChangeNotifier {
       final custom = _prefs.getString('relayFallbackIps');
       final ips = (custom != null && custom.trim().isNotEmpty)
           ? custom
-              .split(RegExp(r'[,;\s]+'))
-              .map((s) => s.trim())
-              .where((s) => s.isNotEmpty)
-              .toList()
+                .split(RegExp(r'[,;\s]+'))
+                .map((s) => s.trim())
+                .where((s) => s.isNotEmpty)
+                .toList()
           : <String>[];
       setRelayFallbackIpsSync(fallbackIps: ips);
     } catch (_) {}
@@ -269,6 +293,7 @@ class SettingsService extends ChangeNotifier {
     }
     return result;
   }
+
   Future<void> addTransferHistory(Map<String, dynamic> entry) async {
     final list = _prefs.getStringList('transferHistory') ?? [];
     list.insert(0, jsonEncode(entry));

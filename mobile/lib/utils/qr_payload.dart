@@ -4,12 +4,7 @@
 /// Internet room codes: `plenum://room/<CODE>`
 /// LAN PINs: `plenum://pin/<PIN>`
 /// Raw code fallback: `<CODE>` or `<PIN>`
-enum QrPayloadType {
-  room,
-  pin,
-  unified,
-  raw,
-}
+enum QrPayloadType { room, pin, unified, raw }
 
 class UnifiedSharePayload {
   final int version;
@@ -82,7 +77,6 @@ class QrPayload {
     return payload.toUri();
   }
 
-
   /// Parses a raw scanned string into a [QrPayload].
   /// Returns `null` if the string is empty or invalid.
   static QrPayload? parse(String raw) {
@@ -98,16 +92,26 @@ class QrPayload {
         try {
           final queryStr = withoutPrefix.substring(qIndex + 1);
           final params = Uri.splitQueryString(queryStr);
-          final room = (params['r'] ?? params['room'] ?? '').trim().toUpperCase();
+          final room = (params['r'] ?? params['room'] ?? '')
+              .trim()
+              .toUpperCase();
           final ipStr = params['ip'] ?? params['ips'] ?? '';
           final lanIps = ipStr.isNotEmpty
-              ? ipStr.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList()
+              ? ipStr
+                    .split(',')
+                    .map((s) => s.trim())
+                    .where((s) => s.isNotEmpty)
+                    .toList()
               : <String>[];
           final port = int.tryParse(params['p'] ?? params['port'] ?? '0') ?? 0;
           final pin = params['pin']?.trim();
           final peerId = params['id']?.trim() ?? params['peer']?.trim();
           final deviceName = params['n']?.trim() ?? params['name']?.trim();
-          final publicKey = params['pk']?.trim() ?? params['pub']?.trim() ?? params['key']?.trim() ?? params['public_key']?.trim();
+          final publicKey =
+              params['pk']?.trim() ??
+              params['pub']?.trim() ??
+              params['key']?.trim() ??
+              params['public_key']?.trim();
           final qrSecret = params['q'] ?? params['qr_secret'];
           final version = int.tryParse(params['v'] ?? '1') ?? 1;
 
@@ -119,8 +123,12 @@ class QrPayload {
               port: port,
               pin: pin != null && pin.isNotEmpty ? pin : null,
               peerId: peerId != null && peerId.isNotEmpty ? peerId : null,
-              deviceName: deviceName != null && deviceName.isNotEmpty ? deviceName : null,
-              publicKey: publicKey != null && publicKey.isNotEmpty ? publicKey : null,
+              deviceName: deviceName != null && deviceName.isNotEmpty
+                  ? deviceName
+                  : null,
+              publicKey: publicKey != null && publicKey.isNotEmpty
+                  ? publicKey
+                  : null,
               qrSecret: qrSecret,
             );
             return QrPayload(
@@ -174,11 +182,7 @@ class QrPayload {
     }
 
     // Fallback for raw code
-    return QrPayload(
-      type: QrPayloadType.raw,
-      code: trimmed,
-      rawUri: trimmed,
-    );
+    return QrPayload(type: QrPayloadType.raw, code: trimmed, rawUri: trimmed);
   }
 
   @override

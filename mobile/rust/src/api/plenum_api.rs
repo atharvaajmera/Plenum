@@ -3,9 +3,8 @@ use flutter_rust_bridge::frb;
 use plenum::app::AppError;
 use plenum::app::engine::PlenumCore;
 use plenum::app::types::{
-    generate_peer_id, generate_room_code, get_local_ip_addresses, CorePermissions,
-    ReceiveUnifiedRequest, SendUnifiedRequest, SessionControl, TransferOptions,
-    UnifiedSharePayload,
+    CorePermissions, ReceiveUnifiedRequest, SendUnifiedRequest, SessionControl, TransferOptions,
+    UnifiedSharePayload, generate_peer_id, generate_room_code, get_local_ip_addresses,
 };
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -78,12 +77,13 @@ pub fn get_relay_fallback_ips_sync() -> Vec<String> {
 
 fn parse_target_paths(file_path: &str) -> (PathBuf, Vec<PathBuf>) {
     let trimmed = file_path.trim();
-    if trimmed.starts_with('[') && trimmed.ends_with(']') {
-        if let Ok(list) = serde_json::from_str::<Vec<String>>(trimmed) {
-            let paths: Vec<PathBuf> = list.into_iter().map(PathBuf::from).collect();
-            let first = paths.first().cloned().unwrap_or_default();
-            return (first, paths);
-        }
+    if trimmed.starts_with('[')
+        && trimmed.ends_with(']')
+        && let Ok(list) = serde_json::from_str::<Vec<String>>(trimmed)
+    {
+        let paths: Vec<PathBuf> = list.into_iter().map(PathBuf::from).collect();
+        let first = paths.first().cloned().unwrap_or_default();
+        return (first, paths);
     }
     let p = PathBuf::from(file_path);
     (p.clone(), vec![p])
@@ -111,6 +111,7 @@ pub fn get_local_ips_sync() -> Vec<String> {
 
 /// Starts an autonomous unified send transfer. Probes LAN endpoints first (Happy Eyeballs),
 /// seamlessly falling back to WebRTC remote transfer if LAN is unreachable or times out.
+#[allow(clippy::too_many_arguments)]
 pub fn start_send_unified(
     sink: StreamSink<String>,
     session_token: String,
@@ -165,6 +166,7 @@ pub fn start_send_unified(
 
 /// Starts an autonomous unified receive transfer. Listens concurrently on a local TCP port
 /// and on the WebRTC signaling server. The first viable connection claims the transfer.
+#[allow(clippy::too_many_arguments)]
 pub fn start_receive_unified(
     sink: StreamSink<String>,
     session_token: String,

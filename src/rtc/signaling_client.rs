@@ -35,7 +35,9 @@ const SIGNALING_LINGER: Duration = Duration::from_secs(15);
 const WS_CONNECT_ATTEMPT_TIMEOUT: Duration = Duration::from_secs(5);
 
 fn lock_recover<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 type WsStream =

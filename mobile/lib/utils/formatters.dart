@@ -1,7 +1,9 @@
 String formatBytes(int bytes) {
   if (bytes < 1024) return '$bytes B';
   if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  if (bytes < 1024 * 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  if (bytes < 1024 * 1024 * 1024) {
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
   return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
 }
 
@@ -30,7 +32,8 @@ String? formatTransferMode(dynamic mode) {
 /// direct route; connected/completed modes replace this provisional badge.
 String? formatSelectedPath(dynamic path) {
   if (path == 'DirectLan' ||
-      (path is Map && (path.containsKey('Local') || path.containsKey('DirectLan')))) {
+      (path is Map &&
+          (path.containsKey('Local') || path.containsKey('DirectLan')))) {
     return formatTransferMode('Lan');
   }
   if (path is Map && path['Internet'] is Map) {

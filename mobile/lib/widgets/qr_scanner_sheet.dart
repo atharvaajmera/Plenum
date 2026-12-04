@@ -10,10 +10,7 @@ import '../utils/qr_payload.dart';
 class QrScannerSheet extends StatefulWidget {
   final String title;
 
-  const QrScannerSheet({
-    super.key,
-    required this.title,
-  });
+  const QrScannerSheet({super.key, required this.title});
 
   /// Opens the QR scanner and returns the scanned [QrPayload], or `null` if dismissed.
   static Future<QrPayload?> show(
@@ -85,9 +82,11 @@ class _QrScannerSheetState extends State<QrScannerSheet>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (!_controller.value.isInitialized) return;
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
       _controller.stop();
-    } else if (state == AppLifecycleState.resumed && _permissionStatus.isGranted) {
+    } else if (state == AppLifecycleState.resumed &&
+        _permissionStatus.isGranted) {
       _controller.start();
     }
   }
@@ -229,7 +228,10 @@ class _QrScannerSheetState extends State<QrScannerSheet>
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.accentPrimary,
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -272,9 +274,15 @@ class _QrScannerSheetState extends State<QrScannerSheet>
                           width: 56,
                           height: 56,
                           decoration: BoxDecoration(
-                            color: AppTheme.accentDanger.withValues(alpha: 0.15),
+                            color: AppTheme.accentDanger.withValues(
+                              alpha: 0.15,
+                            ),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: AppTheme.accentDanger.withValues(alpha: 0.3)),
+                            border: Border.all(
+                              color: AppTheme.accentDanger.withValues(
+                                alpha: 0.3,
+                              ),
+                            ),
                           ),
                           child: const Icon(
                             Icons.videocam_off_outlined,
@@ -356,7 +364,10 @@ class _QrScannerSheetState extends State<QrScannerSheet>
               left: 24,
               right: 24,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xCC181F2A),
                   borderRadius: BorderRadius.circular(14),
@@ -413,9 +424,14 @@ class _ScannerOverlayPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // 1. Dark semi-transparent scrim with square cutout hole
-    final bgPath = Path()..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
+    final bgPath = Path()
+      ..addRect(Rect.fromLTWH(0, 0, size.width, size.height));
     final holePath = Path()..addRect(cutoutRect);
-    final overlayPath = Path.combine(PathOperation.difference, bgPath, holePath);
+    final overlayPath = Path.combine(
+      PathOperation.difference,
+      bgPath,
+      holePath,
+    );
     canvas.drawPath(overlayPath, Paint()..color = overlayColor);
 
     // 2. 4 square corner brackets around the cutout

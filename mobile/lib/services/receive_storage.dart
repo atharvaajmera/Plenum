@@ -64,7 +64,9 @@ class ReceiveStorage {
   static Future<String?> exportToDownloads(String path) async {
     if (!Platform.isAndroid) return null;
     try {
-      final saved = await _channel.invokeMethod<String>('saveToDownloads', {'path': path});
+      final saved = await _channel.invokeMethod<String>('saveToDownloads', {
+        'path': path,
+      });
       return saved;
     } catch (_) {
       return null;

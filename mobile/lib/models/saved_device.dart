@@ -8,7 +8,7 @@ class SavedDevice {
   final DateTime addedAt;
   final bool autoAccept;
   final String? publicKey;
-  final String trustState; 
+  final String trustState;
 
   const SavedDevice({
     required this.id,
@@ -51,7 +51,9 @@ class SavedDevice {
   };
 
   factory SavedDevice.fromJson(Map<String, dynamic> json) => SavedDevice(
-    id: json['id'] as String? ?? DateTime.now().millisecondsSinceEpoch.toString(),
+    id:
+        json['id'] as String? ??
+        DateTime.now().millisecondsSinceEpoch.toString(),
     name: json['name'] as String? ?? 'Unknown Device',
     platform: json['platform'] as String?,
     addedAt: json['addedAt'] != null
