@@ -207,7 +207,7 @@ fn platform_atomic_move_noreplace(src: &Path, dst: &Path) -> Result<(), Security
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
             Err(SecurityError::Io("AlreadyExists".to_string()))
         }
-        Err(e) => {
+        Err(_e) => {
             // Fallback for cross-device moves or systems without hard link support
             if dst.exists() {
                 return Err(SecurityError::Io("AlreadyExists".to_string()));

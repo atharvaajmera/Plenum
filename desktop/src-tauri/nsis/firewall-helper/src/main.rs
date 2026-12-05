@@ -1,6 +1,7 @@
 // No console, including debug builds and the elevated child. Tests keep a console.
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+#[cfg(any(windows, test))]
 mod rules;
 #[cfg(windows)]
 mod windows;

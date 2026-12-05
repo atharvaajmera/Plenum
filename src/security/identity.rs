@@ -281,21 +281,31 @@ pub fn exclude_from_backups(_path: &Path) -> Result<(), SecurityError> {
     #[cfg(target_os = "macos")]
     {
         // On macOS, set com.apple.metadata:com_apple_backup_excludeItem
-        use std::ffi::CString;
-        if let Some(path_str) = _path.to_str() {
-            if let Ok(c_path) = CString::new(path_str) {
-                let attr_name = b"com.apple.metadata:com_apple_backup_excludeItem\0";
-                let val = b"1\0";
-                unsafe {
-                    libc::setxattr(
-                        c_path.as_ptr(),
-                        attr_name.as_ptr() as *const libc::c_char,
-                        val.as_ptr() as *const libc::c_void,
-                        val.len(),
-                        0,
-                        0,
-                    );
-                }
+        use std::ffi::{CString, c_char, c_int, c_void};
+        unsafe extern "C" {
+            fn setxattr(
+                path: *const c_char,
+                name: *const c_char,
+                value: *const c_void,
+                size: usize,
+                position: u32,
+                options: c_int,
+            ) -> c_int;
+        }
+        if let Some(path_str) = _path.to_str()
+            && let Ok(c_path) = CString::new(path_str)
+        {
+            let attr_name = c"com.apple.metadata:com_apple_backup_excludeItem";
+            let val = b"1\0";
+            unsafe {
+                let _ = setxattr(
+                    c_path.as_ptr(),
+                    attr_name.as_ptr(),
+                    val.as_ptr().cast::<c_void>(),
+                    val.len(),
+                    0,
+                    0,
+                );
             }
         }
     }
